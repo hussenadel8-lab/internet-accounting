@@ -577,6 +577,13 @@ def check_csrf():
             abort(400, "انتهت صلاحية الصفحة، أعد تحميلها وحاول مرة ثانية.")
 
 
+def warn_negative_wallet():
+    """تنبيه إذا رصيد المحفظة صار بالسالب."""
+    bal = wallet_balance()
+    if bal < 0:
+        flash(f"⚠️ رصيد المحفظة صار بالسالب ({money(bal)} د.ع) — اشحن المحفظة", "warning")
+
+
 def wallet_balance(con=None):
     own = con is None
     con = con or db()
@@ -1250,6 +1257,7 @@ def dashboard():
                 <span class="stat-icon"><i class="bi bi-wallet2"></i></span>
                 <h6>رصيد المحفظة</h6>
                 <h2>{money(balance)} د.ع</h2>
+                {'<div class="badge bg-danger mb-1">بالسالب — اشحن المحفظة</div>' if balance < 0 else ''}
                 <small>{subscribers_count} مشترك — {month_ops} تفعيل هذا الشهر</small>
             </div>
         </div>""",
@@ -1528,7 +1536,7 @@ def wallet():
     <h2 class="mb-4">المحفظة</h2>
 
     <div class="card p-4 mb-4">
-        <h4>الرصيد الحالي: <span class="text-success">{money(balance)} د.ع</span></h4>
+        <h4>الرصيد الحالي: <span class="{'text-danger' if balance < 0 else 'text-success'}">{money(balance)} د.ع</span></h4>
         <div class="alert mt-2 mb-0" style="background:var(--primary-soft)">
             <i class="bi bi-cash-stack"></i> <a href="{url_for('collection')}" class="alert-link">تحصيل المبالغ</a> منذ آخر شحن ({esc((last_charge or 'البداية')[:16])}):
             <b>{money(since['collected'])} د.ع</b>
@@ -2257,12 +2265,7 @@ def perform_activation(subscriber_id):
         return redirect(back)
 
     amount = plan["wholesale_price"]
-    balance = wallet_balance(con)
-    if balance < amount:
-        con.rollback()
-        con.close()
-        flash(f"الرصيد غير كافٍ. المطلوب {money(amount)} د.ع، والرصيد الحالي {money(balance)} د.ع", "danger")
-        return redirect(back)
+    # الرصيد يكدر ينزل بالسالب لحد ما تشحن المحفظة
 
     payment_type = request.form.get("payment_type", PAY_CASH)
     if payment_type not in PAY_TYPES:
@@ -2316,6 +2319,7 @@ def perform_activation(subscriber_id):
             PAY_DEBT: f"دين: أُضيف {money(amount)} د.ع (سعر الجملة) لحساب الديون",
             PAY_SELF: f"من قبلي: مسدد وأُضيف {money(retail)} د.ع لتحصيل المبالغ، وانتقل لحساب يوزرات الدفع من قبلي"}[payment_type]
     flash(msg, "success")
+    warn_negative_wallet()
     return redirect(url_for("subscriber_detail", subscriber_id=subscriber_id, done=activation_id))
 
 
@@ -3828,7 +3832,7 @@ def wa_import():
 
         con = db()
         con.execute("BEGIN IMMEDIATE")
-        done = skipped = no_balance = added = 0
+        done = skipped = added = 0
         cost = 0
         # يوزرات جديدة: نضيفهم كمشتركين أول
         for j, u in enumerate(payload.get("unknown", [])):
@@ -3856,9 +3860,6 @@ def wa_import():
                 skipped += 1
                 continue
             amount = plan["wholesale_price"]
-            if wallet_balance(con) < amount:
-                no_balance += 1
-                continue
             when = f"{r['day']} {(r['time'] or '00:00')[:5]}:00"
             start = r["day"]
             current_exp = parse_date(s["expiry_date"])
@@ -3891,8 +3892,7 @@ def wa_import():
         if skipped:
             msg += f" — تخطي {skipped} (مسجل من قبل بنفس اليوم)"
         flash(msg, "success" if done else "warning")
-        if no_balance:
-            flash(f"{no_balance} تفعيل ما تسجل لأن رصيد المحفظة ما يكفي — اشحن وأعد المحاولة", "danger")
+        warn_negative_wallet()
         return redirect(url_for("debts"))
 
     # --- المعاينة ---
