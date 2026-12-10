@@ -343,6 +343,8 @@ def status_badge(expiry_date):
 
 PAY_CASH, PAY_DEBT, PAY_SELF = "نقد", "دين", "من قبلي"
 PAY_TYPES = (PAY_CASH, PAY_DEBT, PAY_SELF)
+# "من قبلي" انلغى: العمليات القديمة تبقى بالسجل، بس ما تنسوى عمليات جديدة بيه
+NEW_PAY_TYPES = (PAY_CASH, PAY_DEBT)
 
 def self_price_of(plan):
     """سعر البيع عند الدفع "من قبلي" (إذا ما محدد = سعر البيع)."""
@@ -403,7 +405,7 @@ def record_previous(con, subscriber_id, plan_id, start, retail, payment_type, wh
     """تسجيل اشتراك سابق (مفعّل من قبل) بدون خصم من المحفظة.
     يرجع False إذا عنده عملية بنفس التاريخ (حتى ما يتكرر)."""
     plan = con.execute("SELECT * FROM plans WHERE id = ?", (plan_id,)).fetchone()
-    if not plan or payment_type not in PAY_TYPES:
+    if not plan or payment_type not in NEW_PAY_TYPES:
         return False
     if con.execute("SELECT 1 FROM activations WHERE subscriber_id = ? AND substr(operation_date, 1, 10) = ?",
                    (subscriber_id, start)).fetchone():
@@ -561,6 +563,11 @@ def role_access():
     if not session.get("user_id") or ep is None or ep in PUBLIC_ENDPOINTS:
         return None
     is_self = session.get("role") == ROLE_SELF
+    if is_self:
+        # حساب الدفع من قبلي انلغى
+        session.clear()
+        flash("حساب الدفع من قبلي انلغى — ادخل بالحساب الرئيسي", "warning")
+        return redirect(url_for("login"))
     if is_self and ep not in SELF_ENDPOINTS | SHARED_ENDPOINTS:
         return redirect(url_for("self_account"))
     if not is_self and ep in SELF_ENDPOINTS:
@@ -795,7 +802,7 @@ BASE_HTML = """
         .btn-wa { background: #25D366; border-color: #25D366; color: #fff; }
         .btn-wa:hover, .btn-wa:focus { background: #1ebe5b; border-color: #1ebe5b; color: #fff; }
         .btn-wa:disabled { background: #a7d7b8; border-color: #a7d7b8; color: #fff; }
-        .pay-options { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+        .pay-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 10px; }
         .pay-opt {
             display: flex; flex-direction: column; align-items: center; gap: 2px; cursor: pointer;
             padding: 16px 10px; border-radius: 16px; border: 2px solid var(--line); background: var(--soft);
@@ -1412,6 +1419,11 @@ def login():
 
         user = con.execute("SELECT * FROM users WHERE username = ?", (username,)).fetchone()
 
+        if user and check_password_hash(user["password"], password) and \
+                ("role" in user.keys() and user["role"] == ROLE_SELF):
+            flash("حساب الدفع من قبلي انلغى — ادخل بالحساب الرئيسي", "warning")
+            user = None
+            password = ""
         if user and check_password_hash(user["password"], password):
             con.close()
             token = session.get("csrf_token")
@@ -1571,7 +1583,9 @@ def dashboard():
             </div>
         </div>""",
         stat_card("تحصيل المبالغ", f"{money(since['collected'])} د.ع", "bi-cash-stack", "#4f46e5",
-                  f"منذ آخر شحن ({esc((last_charge or 'البداية')[:16])}) — نقد {money(since['cash'])} + من قبلي {money(since['self'])} — اضغط للتفاصيل",
+                  f"منذ آخر شحن ({esc((last_charge or 'البداية')[:16])})"
+                  + (f" — نقد {money(since['cash'])} + من قبلي {money(since['self'])}" if since['self'] else "")
+                  + " — اضغط للتفاصيل",
                   url_for("collection")),
         stat_card("الأرباح هذا الشهر", f"{money(month['profit'])} د.ع", "bi-graph-up-arrow", "#10b981",
                   "من النقد فقط — يتصفر أول كل شهر"),
@@ -1671,8 +1685,8 @@ def collection():
         </div>
         <div class="col-6 col-md-4"><div class="card stat-card p-4"><h6>نقد</h6>
             <h3 class="text-success">{money(since['cash'])} د.ع</h3><small class="text-muted">ربح {money(since['profit'])} د.ع</small></div></div>
-        <div class="col-6 col-md-4"><div class="card stat-card p-4"><h6>من قبلي</h6>
-            <h3 class="text-info">{money(since['self'])} د.ع</h3><small class="text-muted">بدون ربح هنا</small></div></div>
+        {f'''<div class="col-6 col-md-4"><div class="card stat-card p-4"><h6>من قبلي (قديم)</h6>
+            <h3 class="text-info">{money(since['self'])} د.ع</h3><small class="text-muted">بدون ربح</small></div></div>''' if since['self'] else ''}
     </div>
 
     <div class="alert alert-info small d-flex flex-wrap justify-content-between align-items-center gap-2">
@@ -1768,8 +1782,8 @@ def charge_report(charge_id):
         <div class="col-6 col-md-3"><div class="card stat-card p-3"><h6>مبلغ الشحنة</h6><h3 class="text-primary">{money(ch['amount'])}</h3></div></div>
         <div class="col-6 col-md-3"><div class="card stat-card p-3"><h6>المحصّل قبلها</h6><h3>{money(cash + mine)}</h3>
             <small class="text-muted">{len(raw)} يوزر</small></div></div>
-        <div class="col-6 col-md-3"><div class="card stat-card p-3"><h6>نقد / من قبلي</h6>
-            <h5 class="mb-0"><span class="text-success">{money(cash)}</span> / <span class="text-info">{money(mine)}</span></h5></div></div>
+        <div class="col-6 col-md-3"><div class="card stat-card p-3"><h6>{'نقد / من قبلي' if mine else 'نقد'}</h6>
+            <h5 class="mb-0"><span class="text-success">{money(cash)}</span>{f' / <span class="text-info">{money(mine)}</span>' if mine else ''}</h5></div></div>
         <div class="col-6 col-md-3"><div class="card stat-card p-3"><h6>الربح</h6><h3 class="text-success">{money(totals[6])}</h3></div></div>
     </div>
     <p class="text-muted small">الفترة: من {esc((start or 'البداية')[:16])} لحد الشحنة ({esc(ch['created_at'][:16])}).</p>
@@ -1849,7 +1863,7 @@ def wallet():
         <div class="alert mt-2 mb-0" style="background:var(--primary-soft)">
             <i class="bi bi-cash-stack"></i> <a href="{url_for('collection')}" class="alert-link">تحصيل المبالغ</a> منذ آخر شحن ({esc((last_charge or 'البداية')[:16])}):
             <b>{money(since['collected'])} د.ع</b>
-            <small class="text-muted">(نقد {money(since['cash'])} + من قبلي {money(since['self'])})</small>
+            {f'<small class="text-muted">(نقد {money(since["cash"])} + من قبلي {money(since["self"])})</small>' if since['self'] else ''}
             — يتصفر تلقائياً لما تشحن.
         </div>
 
@@ -1981,8 +1995,6 @@ def account_badges(debt, self_paid):
     """شارات حساب المشترك بالحساب الرئيسي: دين، أو مسدد (والي دافع عنه "من قبلي" يبين جنبه)."""
     out = [f'<span class="badge bg-danger">دين {money(debt)}</span>' if debt
            else '<span class="badge bg-success-subtle text-success-emphasis">مسدد</span>']
-    if self_paid:
-        out.append('<span class="badge bg-info text-dark" title="محوّل لحساب الدفع من قبلي">من قبلي</span>')
     return " ".join(out)
 
 
@@ -1991,7 +2003,6 @@ def pay_choice_html(selected=PAY_CASH, prefix=""):
     opts = [
         (PAY_CASH, "cash", "bi-cash-coin", "نقداً", "استلمت المبلغ"),
         (PAY_DEBT, "debt", "bi-journal-text", "دين", "بذمة المشترك"),
-        (PAY_SELF, "self", "bi-piggy-bank", "من قبلي", "سددته عنه"),
     ]
     html = '<div class="pay-options">'
     for value, cls, icon, title, sub in opts:
@@ -2221,7 +2232,6 @@ def subscribers():
                     <option value="active" {"selected" if status == "active" else ""}>فعّال</option>
                     <option value="expired" {"selected" if status == "expired" else ""}>منتهي</option>
                     <option value="debt" {"selected" if status == "debt" else ""}>عليه دين</option>
-                    <option value="self" {"selected" if status == "self" else ""}>محوّل للدفع من قبلي</option>
                 </select>
                 <select name="plan" class="form-select" style="max-width:180px">
                     <option value="">كل الباقات</option>{plan_filter_opts}
@@ -2257,7 +2267,6 @@ def subscribers():
             <select name="payment_type" class="form-select form-select-sm" style="width:auto">
                 <option value="دين">دين</option>
                 <option value="نقد">نقد</option>
-                <option value="من قبلي">من قبلي</option>
             </select>
             <button class="btn btn-sm btn-warning"><i class="bi bi-check2-all"></i> تسجيل</button>
         </div>
@@ -2279,7 +2288,7 @@ def subscribers():
 def bulk_previous():
     ids = [int(i) for i in request.form.getlist("ids") if i.isdigit()]
     ptype = request.form.get("payment_type", PAY_DEBT)
-    if not ids or ptype not in PAY_TYPES:
+    if not ids or ptype not in NEW_PAY_TYPES:
         flash("حدد مشتركين أولاً", "warning")
         return redirect(url_for("subscribers"))
     con = db()
@@ -2314,7 +2323,7 @@ def get_subscriber(con, subscriber_id):
 def self_status(h):
     if h["payment_type"] != PAY_SELF:
         return ""
-    return ' <small class="text-info">بحساب الدفع من قبلي</small>'
+    return ""
 
 
 def op_action(h, subscriber_id):
@@ -2359,7 +2368,7 @@ def subscriber_detail(subscriber_id):
         WHERE a.subscriber_id = ? ORDER BY a.id DESC
     """, (subscriber_id,)).fetchall()
     shop = get_setting(con, "shop_name")
-    prev_prices = quick_prices(con, s["retail_price"], s["self_price"])
+    prev_prices = quick_prices(con, s["retail_price"])
 
     # رسالة تأكيد بعد عملية تفعيل مباشرة
     done_html = ""
@@ -2416,16 +2425,13 @@ def subscriber_detail(subscriber_id):
             <small class="text-muted">ينتهي: {esc(s['expiry_date'])}</small></div></div>
         <div class="col-6 col-md-3"><div class="card stat-card p-3"><h6>دين عليه</h6>
             <h4 class="fw-bold {'text-danger' if debt else 'text-success'}">{money(debt)} د.ع</h4></div></div>
-        <div class="col-6 col-md-3"><div class="card stat-card p-3"><h6>الدفع من قبلي</h6>
-            <h4 class="fw-bold text-info">{'محوّل ✓' if self_paid else '—'}</h4>
-            <small class="text-muted">{'بحساب الدفع من قبلي' if self_paid else 'لا'}</small></div></div>
         <div class="col-6 col-md-3"><div class="card stat-card p-3"><h6>المحصّل / الربح</h6>
             <h4 class="fw-bold">{money(collected)}</h4><small class="text-success">ربح {money(profit)} د.ع</small></div></div>
     </div>
 
     <div class="card p-4 mb-4">
         <h5><i class="bi bi-clock-history text-primary"></i> العمليات وحالة الدفع</h5>
-        <p class="text-muted small">لتغيير حالة الدفع (استلام المبلغ، أو من قبلي) اضغط <b>ترحيل</b> جنب العملية — الترحيل ما يخصم من المحفظة.</p>
+        <p class="text-muted small">لتغيير حالة الدفع (استلام المبلغ) اضغط <b>ترحيل</b> جنب العملية — الترحيل ما يخصم من المحفظة.</p>
         <div class="table-responsive">
             <table class="table">
                 <thead><tr><th>العملية</th><th>الاشتراك</th><th>سعر البيع</th><th>سعر الجملة</th>
@@ -2577,7 +2583,7 @@ def perform_activation(subscriber_id):
     # الرصيد يكدر ينزل بالسالب لحد ما تشحن المحفظة
 
     payment_type = request.form.get("payment_type", PAY_CASH)
-    if payment_type not in PAY_TYPES:
+    if payment_type not in NEW_PAY_TYPES:
         payment_type = PAY_CASH
     retail = parse_amount(request.form.get("retail_price"))
     if retail is None or retail < 0:
@@ -2646,7 +2652,7 @@ def activate(subscriber_id):
         return redirect(url_for("subscribers"))
     plans_list = con.execute("SELECT * FROM plans ORDER BY category, id").fetchall()
     balance = wallet_balance(con)
-    prices = quick_prices(con, subscriber["retail_price"], subscriber["self_price"])
+    prices = quick_prices(con, subscriber["retail_price"])
     con.close()
 
     low = balance < subscriber["wholesale_price"]
@@ -2741,7 +2747,7 @@ def transfer(subscriber_id):
         SELECT a.*, p.name AS plan_name, p.retail_price AS plan_retail, p.self_price AS plan_self FROM activations a JOIN plans p ON p.id = a.plan_id
         WHERE a.subscriber_id = ? ORDER BY a.id DESC LIMIT 1
     """, (subscriber_id,)).fetchone()
-    prices = quick_prices(con, s["retail_price"], s["self_price"])
+    prices = quick_prices(con, s["retail_price"])
     con.close()
 
     here = url_for("transfer", subscriber_id=subscriber_id)
@@ -2792,7 +2798,7 @@ def settle_operation(op_id):
         nxt = request.form.get("next") or ""
         if not nxt.startswith("/") or nxt.startswith("//"):
             nxt = url_for("subscriber_detail", subscriber_id=op["subscriber_id"])
-        if new_type not in PAY_TYPES or retail is None or retail < 0:
+        if new_type not in NEW_PAY_TYPES or retail is None or retail < 0:
             con.close()
             flash("اختار حالة الدفع وأدخل سعر صحيح", "danger")
             return redirect(nxt)
@@ -2821,7 +2827,7 @@ def settle_operation(op_id):
         flash(msg, "success")
         return redirect(nxt)
 
-    prices = quick_prices(con, op["retail_price"], op["plan_retail"], op["plan_self"])
+    prices = quick_prices(con, op["retail_price"], op["plan_retail"])
     con.close()
     body = f"""
     <h2 class="mb-4">ترحيل / تعديل حالة الدفع</h2>
@@ -2898,7 +2904,7 @@ def debts():
     <div class="card p-4">
         <h5><i class="bi bi-journal-text text-danger"></i> الديون (بذمة المشتركين)</h5>
         <p class="text-muted small">لما تستلم المبلغ اضغط <b>ترحيل</b> واختار <b>نقداً</b> — ينضاف الربح للأرباح والمبلغ لتحصيل المبالغ.
-        أو اختار <b>من قبلي</b> إذا دفعته انت عنه، فينتقل لحساب يوزرات الدفع من قبلي.</p>
+</p>
         <div class="table-responsive">
             <table class="table table-hover">
                 <thead><tr><th>الاسم</th><th>اليوزر</th><th>الباقة</th><th>الدين (الجملة)</th><th>تاريخ التفعيل</th><th></th></tr></thead>
@@ -3865,7 +3871,6 @@ def import_users():
                         <select name="prev_type" class="form-select">
                             <option value="دين" selected>سجّلها دين (ما استلمت منهم بعد)</option>
                             <option value="نقد">سجّلها نقد (استلمت منهم)</option>
-                            <option value="من قبلي">سجّلها من قبلي</option>
                             <option value="">لا تسجّل — بس أضيف البيانات</option>
                         </select>
                     </div>
@@ -4401,7 +4406,7 @@ def plans():
             <td><input form="{fid}" name="name" value="{esc(p['name'])}" class="form-control form-control-sm" required></td>
             <td><input form="{fid}" name="retail_price" type="number" min="0" value="{p['retail_price']}" class="form-control form-control-sm" required></td>
             <td><input form="{fid}" name="wholesale_price" type="number" min="0" value="{p['wholesale_price']}" class="form-control form-control-sm" required></td>
-            <td><input form="{fid}" name="self_price" type="number" min="0" value="{self_price_of(p)}" class="form-control form-control-sm"></td>
+            <input form="{fid}" name="self_price" type="hidden" value="{self_price_of(p)}">
             <td class="text-success">{money(p['profit'])}</td>
             <td>{p['subs']}</td>
             <td class="text-nowrap">
@@ -4426,17 +4431,16 @@ def plans():
                 <input name="retail_price" type="number" min="0" class="form-control" required></div>
             <div class="col-md-2"><label class="form-label">يخصم من المحفظة</label>
                 <input name="wholesale_price" type="number" min="0" class="form-control" required></div>
-            <div class="col-md-2"><label class="form-label">سعر من قبلي</label>
-                <input name="self_price" type="number" min="0" class="form-control" placeholder="= سعر البيع"></div>
+
             <div class="col-12"><button class="btn btn-success px-4">إضافة</button></div>
         </form>
-        <small class="text-muted mt-2">الربح = سعر البيع − المخصوم من المحفظة (يُحسب تلقائياً). سعر من قبلي = السعر لما تسدد عن المشترك (بدون أرباح).</small>
+        <small class="text-muted mt-2">الربح = سعر البيع − المخصوم من المحفظة (يُحسب تلقائياً).</small>
     </div>
 
     <div class="card p-4">
         <div class="table-responsive">
             <table class="table">
-                <thead><tr><th>الفئة</th><th>الباقة</th><th>سعر البيع</th><th>يخصم من المحفظة</th><th>سعر من قبلي</th>
+                <thead><tr><th>الفئة</th><th>الباقة</th><th>سعر البيع</th><th>يخصم من المحفظة</th>
                 <th>الربح</th><th>المشتركين</th><th></th></tr></thead>
                 <tbody>{plan_rows}</tbody>
             </table>
@@ -4598,15 +4602,15 @@ def reports():
         <div class="col-6 col-md-4"><div class="card stat-card p-3"><h6>التفعيلات</h6><h3>{len(activations)}</h3>
             <small class="text-muted">خصم من المحفظة: {money(total_cost)}</small></div></div>
         <div class="col-6 col-md-4"><div class="card stat-card p-3"><h6>مجموع مبالغ الاشتراكات</h6><h3 class="text-primary">{money(totals['collected'])}</h3>
-            <small class="text-muted">نقد {money(totals['cash'])} + من قبلي {money(totals['self'])}</small></div></div>
+            <small class="text-muted">{f"نقد {money(totals['cash'])} + من قبلي {money(totals['self'])}" if totals['self'] else 'المحصّل نقداً'}</small></div></div>
         <div class="col-6 col-md-4"><div class="card stat-card p-3"><h6>الأرباح</h6><h3 class="text-success">{money(totals['profit'])}</h3>
             <small class="text-muted">من المحصّل نقداً</small></div></div>
-        <div class="col-6 col-md-4"><div class="card stat-card p-3"><h6>مسددين من قبلي</h6><h3 class="text-info">{money(totals['self'])}</h3>
-            <small class="text-muted">{totals['self_n']} عملية — بدون أرباح</small></div></div>
+        {f'''<div class="col-6 col-md-4"><div class="card stat-card p-3"><h6>من قبلي (قديم)</h6><h3 class="text-info">{money(totals['self'])}</h3>
+            <small class="text-muted">{totals['self_n']} عملية</small></div></div>''' if totals['self'] else ''}
         <div class="col-12 col-md-4"><div class="card stat-card p-3"><h6>الديون الحالية</h6><h3 class="text-danger">{money(totals['debt'])}</h3>
             <small class="text-muted">على {totals['debt_n']} مشترك (كل الفترات)</small></div></div>
     </div>
-    <p class="text-muted small mb-4">المحصّل والأرباح ومسددين من قبلي تنحسب حسب تاريخ الاستلام/الترحيل، والتفعيلات حسب تاريخ التفعيل.</p>
+    <p class="text-muted small mb-4">المحصّل والأرباح تنحسب حسب تاريخ الاستلام/الترحيل، والتفعيلات حسب تاريخ التفعيل.</p>
 
     <div class="card p-4 mb-4">
         <h5>حسب الباقة (الأرباح من النقد)</h5>
@@ -4995,7 +4999,7 @@ def settings():
     user_rows = "".join(f"""
         <tr>
             <td>{esc(u['username'])}</td>
-            <td>{'<span class="badge bg-info text-dark">الدفع من قبلي</span>' if u['role'] == 'self' else '<span class="badge bg-secondary">البرنامج الرئيسي</span>'}</td>
+            <td>{'<span class="badge bg-secondary">موقوف (الدفع من قبلي)</span>' if u['role'] == 'self' else ''}</td>
             <td>{'<span class="badge bg-primary">أنت</span>' if u['id'] == session['user_id'] else f'''
                 <div class="d-flex flex-wrap gap-1">
                     <form method="post" class="d-flex gap-1">
@@ -5040,12 +5044,8 @@ def settings():
                     <input type="hidden" name="action" value="add_user">
                     <div class="col-6"><input name="username" class="form-control" placeholder="اسم المستخدم" required></div>
                     <div class="col-6"><input name="password" type="password" minlength="6" class="form-control" placeholder="كلمة المرور" required></div>
-                    <div class="col-8"><select name="role" class="form-select">
-                        <option value="admin">البرنامج الرئيسي</option>
-                        <option value="self">حساب الدفع من قبلي بس</option></select></div>
-                    <div class="col-4"><button class="btn btn-success w-100">إضافة</button></div>
+                    <div class="col-12"><button class="btn btn-success w-100">إضافة</button></div>
                 </form>
-                <small class="text-muted d-block mt-2">يوزر "حساب الدفع من قبلي" لما يدخل يشوف بس يوزرات الدفع من قبلي ورصيدها.</small>
             </div>
         </div>
 
