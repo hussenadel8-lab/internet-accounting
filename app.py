@@ -608,7 +608,7 @@ def wallet_balance(con=None):
 
 BASE_HTML = """
 <!DOCTYPE html>
-<html lang="ar" dir="rtl">
+<html lang="ar" dir="rtl" data-style="{{ ui_style }}" data-motion="{{ ui_motion }}">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -628,12 +628,13 @@ BASE_HTML = """
             let t = null;
             try { t = localStorage.getItem('theme'); } catch (e) {}
             if (!t) t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+            if (document.documentElement.dataset.style === 'dark') t = 'dark';  // الستايل الداكن دائماً داكن
             document.documentElement.setAttribute('data-bs-theme', t);
         })();
     </script>
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.rtl.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
 
@@ -889,6 +890,287 @@ BASE_HTML = """
                 var(--bg);
         }
         .login-card { width: 100%; max-width: 410px; padding: 34px 28px !important; }
+
+        /* ================= ستايلات الواجهة (تنختار من الإعدادات) ================= */
+
+        /* ---- 1) زجاجي متدرج ---- */
+        [data-style="glass"] body {
+            background:
+                radial-gradient(900px 600px at 100% -10%, rgba(124,58,237,.35), transparent 60%),
+                radial-gradient(800px 600px at -10% 30%, rgba(59,130,246,.30), transparent 60%),
+                radial-gradient(700px 500px at 60% 110%, rgba(236,72,153,.22), transparent 60%),
+                #eef0fb;
+            background-attachment: fixed;
+        }
+        [data-style="glass"][data-bs-theme="dark"] body {
+            background:
+                radial-gradient(900px 600px at 100% -10%, rgba(124,58,237,.45), transparent 60%),
+                radial-gradient(800px 600px at -10% 30%, rgba(37,99,235,.35), transparent 60%),
+                radial-gradient(700px 500px at 60% 110%, rgba(219,39,119,.25), transparent 60%),
+                #0a0d1c;
+            background-attachment: fixed;
+        }
+        [data-style="glass"] .bottom-nav { background: rgba(255,255,255,.97) !important; }
+        [data-style="glass"][data-bs-theme="dark"] .bottom-nav { background: rgba(14,17,36,.97) !important; }
+        [data-style="glass"] .card, [data-style="glass"] .sidebar, [data-style="glass"] .topbar {
+            background: rgba(255,255,255,.55) !important;
+            backdrop-filter: blur(18px) saturate(160%);
+            -webkit-backdrop-filter: blur(18px) saturate(160%);
+            border-color: rgba(255,255,255,.65) !important;
+        }
+        [data-style="glass"][data-bs-theme="dark"] .card, [data-style="glass"][data-bs-theme="dark"] .sidebar,
+        [data-style="glass"][data-bs-theme="dark"] .topbar {
+            background: rgba(20,24,48,.55) !important;
+            border-color: rgba(255,255,255,.10) !important;
+        }
+        [data-style="glass"] .balance-card {
+            background: linear-gradient(135deg, rgba(79,70,229,.92), rgba(168,85,247,.88)) !important;
+        }
+        [data-style="glass"] .stat-card h2 { text-shadow: 0 1px 0 rgba(255,255,255,.4); }
+        [data-style="glass"] .table tr { background: rgba(255,255,255,.35); }
+        [data-style="glass"][data-bs-theme="dark"] .table tr { background: rgba(255,255,255,.04); }
+        [data-style="glass"] .form-control, [data-style="glass"] .form-select { background-color: rgba(255,255,255,.6); }
+        [data-style="glass"][data-bs-theme="dark"] .form-control, [data-style="glass"][data-bs-theme="dark"] .form-select { background-color: rgba(255,255,255,.06); }
+
+        /* ---- 2) داكن فخم (ذهبي) ---- */
+        [data-style="dark"] {
+            --bg: #07090f; --card: #10141d; --soft: #171c27; --line: #232a38;
+            --text: #eef1f6; --muted: #8b95a7;
+            --primary: #e8b84a; --primary-2: #f5d27a; --primary-soft: rgba(232,184,74,.12);
+        }
+        [data-style="dark"] body {
+            background: radial-gradient(1000px 500px at 100% 0%, rgba(232,184,74,.08), transparent 60%), var(--bg);
+            background-attachment: fixed;
+        }
+        [data-style="dark"] .card { border-color: var(--line); box-shadow: 0 10px 30px rgba(0,0,0,.45); }
+        [data-style="dark"] .balance-card {
+            background: linear-gradient(135deg, #1c1a12, #3a2f12 55%, #6b5419) !important;
+            border: 1px solid rgba(232,184,74,.45) !important;
+        }
+        [data-style="dark"] .balance-card h2 { color: #f5d27a; }
+        [data-style="dark"] .stat-card { border-top: 2px solid var(--tint, var(--primary)); }
+        [data-style="dark"] .stat-card h2 { letter-spacing: .3px; }
+        [data-style="dark"] .brand .logo, [data-style="dark"] .topbar .logo {
+            background: linear-gradient(135deg, #b8860b, #f5d27a) !important; color: #1b1608;
+        }
+        [data-style="dark"] .btn-primary { background: #e8b84a; border-color: #e8b84a; color: #1b1608; }
+        [data-style="dark"] .btn-primary:hover { background: #f5d27a; border-color: #f5d27a; color: #1b1608; }
+        [data-style="dark"] .nav-side a.active, [data-style="dark"] .bottom-nav .active { color: #f5d27a; }
+
+        /* ---- 3) فاتح ملوّن ---- */
+        [data-style="bright"] body {
+            background-color: #f7f8fc;
+            background-image: radial-gradient(rgba(79,70,229,.10) 1px, transparent 1px);
+            background-size: 18px 18px;
+        }
+        [data-style="bright"][data-bs-theme="dark"] body {
+            background-color: #0b1120;
+            background-image: radial-gradient(rgba(255,255,255,.06) 1px, transparent 1px);
+        }
+        [data-style="bright"] .stat-card {
+            background: color-mix(in srgb, var(--tint, #4f46e5) 9%, var(--card)) !important;
+            border: 0; border-top: 5px solid var(--tint, #4f46e5);
+        }
+        [data-style="bright"] .stat-card .stat-icon {
+            position: static; display: inline-grid; margin-bottom: 10px;
+            width: 46px; height: 46px; font-size: 1.35rem; border-radius: 14px;
+            background: var(--tint, #4f46e5) !important; color: #fff !important;
+            box-shadow: 0 6px 14px color-mix(in srgb, var(--tint, #4f46e5) 35%, transparent);
+        }
+        [data-style="bright"] .balance-card {
+            background: linear-gradient(135deg, #2563eb, #06b6d4) !important; border-top: 0;
+        }
+        [data-style="bright"] .balance-card .stat-icon { background: rgba(255,255,255,.25) !important; box-shadow: none; }
+        [data-style="bright"] .card { border-radius: 22px; }
+        [data-style="bright"] .stat-card h2 { font-size: 1.7rem; }
+        @media (max-width: 991px) { [data-style="bright"] .stat-card h2 { font-size: 1.3rem; } }
+
+        /* ---- 4) دفتر الحسابات: ورق وحبر، بدون تدرجات ---- */
+        [data-style="ledger"] {
+            --bg: #f4f0e6; --card: #fbf9f3; --soft: #efe9dc; --line: #ddd4c2;
+            --text: #1f1c16; --muted: #6f6656;
+            --primary: #14532d; --primary-2: #14532d; --primary-soft: #e3ecdf;
+            --ink: #1f1c16; --red-ink: #a3261b;
+            --shadow: none;
+        }
+        [data-style="ledger"][data-bs-theme="dark"] {
+            --bg: #161512; --card: #1d1b17; --soft: #24221d; --line: #35312a;
+            --text: #ede6d6; --muted: #a59a86;
+            --primary: #7fb68c; --primary-2: #7fb68c; --primary-soft: rgba(127,182,140,.12);
+            --ink: #0f0e0c; --red-ink: #e0786b;
+        }
+        [data-style="ledger"] body {
+            font-family: 'IBM Plex Sans Arabic', 'Tajawal', Tahoma, sans-serif;
+            background: var(--bg);
+            font-feature-settings: "tnum" 1;
+        }
+        [data-style="ledger"] h2, [data-style="ledger"] h3, [data-style="ledger"] h4,
+        [data-style="ledger"] h5, [data-style="ledger"] .brand { font-weight: 700; letter-spacing: 0; }
+        [data-style="ledger"] .card {
+            border-radius: 4px; box-shadow: none; border: 1px solid var(--line);
+            background: var(--card);
+        }
+        /* القائمة الجانبية والشريط بلون الحبر */
+        [data-style="ledger"] .sidebar { background: var(--ink); border: 0; }
+        [data-style="ledger"] .sidebar .brand, [data-style="ledger"] .sidebar .who { color: #f4f0e6; }
+        [data-style="ledger"] .nav-side a { color: #b9b09d; border-radius: 0; border-right: 3px solid transparent; }
+        [data-style="ledger"] .nav-side a:hover { background: rgba(255,255,255,.05); color: #f4f0e6; }
+        [data-style="ledger"] .nav-side a.active { background: transparent; color: #f4f0e6; border-right-color: #c9a227; }
+        [data-style="ledger"] .offcanvas .nav-side a { color: var(--text); }
+        [data-style="ledger"] .brand .logo, [data-style="ledger"] .topbar .logo, [data-style="ledger"] .login-card .logo {
+            background: #c9a227 !important; color: #1f1c16; border-radius: 4px !important;
+        }
+        [data-style="ledger"] .topbar { background: var(--card); border-bottom: 2px solid var(--ink); backdrop-filter: none; }
+        [data-style="ledger"][data-bs-theme="dark"] .topbar { border-bottom-color: #c9a227; }
+        [data-style="ledger"] .icon-btn { border-radius: 4px; }
+        [data-style="ledger"] .bottom-nav { box-shadow: none; border-top: 2px solid var(--ink); }
+        [data-style="ledger"] .bottom-nav .active { color: var(--text); }
+        [data-style="ledger"] .bottom-nav .active i { color: #c9a227; }
+        /* البطاقات الرقمية مثل خانات الدفتر */
+        [data-style="ledger"] .stat-card {
+            border-radius: 4px; border: 1px solid var(--line); border-top: 3px solid var(--tint, var(--ink));
+            background: var(--card) !important; min-height: 0;
+        }
+        [data-style="ledger"] .stat-card .stat-icon { display: none; }
+        [data-style="ledger"] .stat-card h6 {
+            font-size: .78rem; font-weight: 600; color: var(--muted) !important;
+            border-bottom: 1px dashed var(--line); padding-bottom: 6px; margin-bottom: 10px;
+        }
+        [data-style="ledger"] .stat-card h2, [data-style="ledger"] .stat-card h3 {
+            font-weight: 700; font-size: 1.7rem; color: var(--text);
+        }
+        [data-style="ledger"] .stat-card small { color: var(--muted) !important; }
+        [data-style="ledger"] .balance-card {
+            background: var(--ink) !important; border-color: var(--ink); border-top-color: #c9a227;
+        }
+        [data-style="ledger"] .balance-card h6 { color: #b9b09d !important; border-bottom-color: rgba(255,255,255,.15); }
+        [data-style="ledger"] .balance-card h2, [data-style="ledger"] .balance-card small { color: #f4f0e6 !important; }
+        [data-style="ledger"] .text-success { color: var(--primary) !important; }
+        [data-style="ledger"] .text-danger { color: var(--red-ink) !important; }
+        /* الأزرار والحقول */
+        [data-style="ledger"] .btn { border-radius: 4px; font-weight: 600; }
+        [data-style="ledger"] .btn-primary { background: var(--ink); border-color: var(--ink); color: #f4f0e6; }
+        [data-style="ledger"] .btn-primary:hover { background: #3a352b; border-color: #3a352b; }
+        [data-style="ledger"][data-bs-theme="dark"] .btn-primary { background: #c9a227; border-color: #c9a227; color: #1f1c16; }
+        [data-style="ledger"] .btn-success { background: var(--primary); border-color: var(--primary); }
+        [data-style="ledger"] .form-control, [data-style="ledger"] .form-select {
+            border-radius: 4px; background-color: var(--card); border: 1px solid var(--line);
+        }
+        [data-style="ledger"] .badge { border-radius: 3px; font-weight: 600; }
+        [data-style="ledger"] .alert { border-radius: 4px; border: 1px solid var(--line); }
+        /* الجداول مثل سطور الدفتر */
+        [data-style="ledger"] .table thead th { background: transparent !important; border-bottom: 2px solid var(--ink) !important;
+            border-radius: 0 !important; color: var(--text); }
+        [data-style="ledger"] .table > :not(caption) > * > * { border-bottom: 1px solid var(--line); }
+        @media (max-width: 991px) {
+            [data-style="ledger"] .table tr { background: var(--card); border: 1px solid var(--line); border-radius: 4px;
+                border-right: 3px solid var(--ink); }
+            [data-style="ledger"] .stat-card h2, [data-style="ledger"] .stat-card h3 { font-size: 1.25rem; }
+        }
+        /* ألوان الدفتر بدل ألوان البطاقات العامة */
+        [data-style="ledger"] .stat-card h2 { color: var(--text) !important; }
+        [data-style="ledger"] .stat-card[style*="#4f46e5"] { border-top-color: var(--text); }
+        [data-style="ledger"] .stat-card[style*="#10b981"] { border-top-color: var(--primary); }
+        [data-style="ledger"] .stat-card[style*="#10b981"] h2 { color: var(--primary) !important; }
+        [data-style="ledger"] .stat-card[style*="#ef4444"] { border-top-color: var(--red-ink); }
+        [data-style="ledger"] .stat-card[style*="#ef4444"] h2 { color: var(--red-ink) !important; }
+        [data-style="ledger"] .text-primary, [data-style="ledger"] .text-info { color: var(--text) !important; }
+        [data-style="ledger"] a:not(.btn):not(.alert-link) { color: var(--text); }
+        [data-style="ledger"] .bottom-nav a:not(.active):not(.btn), [data-style="ledger"] .bottom-nav button:not(.active) { color: var(--muted); }
+        [data-style="ledger"] .bottom-nav .active { color: var(--text) !important; }
+        [data-style="ledger"] .sidebar .nav-side a { color: #b9b09d; }
+        [data-style="ledger"] .sidebar .nav-side a.active, [data-style="ledger"] .sidebar .nav-side a:hover { color: #f4f0e6; }
+        [data-style="ledger"] .btn-success, [data-style="ledger"] .btn-success:hover { color: #f4f0e6; }
+        [data-style="ledger"] .stat-card.balance-card h2 { color: #f4f0e6 !important; }
+        [data-style="ledger"] .badge.bg-success { background: var(--primary) !important; color: #f4f0e6 !important; }
+        [data-style="ledger"] .badge.bg-danger { background: var(--red-ink) !important; }
+        [data-style="ledger"] .badge.bg-warning { background: #c9a227 !important; color: #1f1c16 !important; }
+        [data-style="ledger"] .badge.bg-info { background: #d9cfb8 !important; color: #1f1c16 !important; }
+        [data-style="ledger"] .badge[class*="-subtle"] { background: var(--soft) !important; color: var(--text) !important;
+            border: 1px solid var(--line); }
+        [data-style="ledger"] .btn-warning { background: #c9a227; border-color: #c9a227; color: #1f1c16; }
+        [data-style="ledger"] .btn-outline-warning { color: #8a6d12; border-color: #c9a227; }
+        [data-style="ledger"] .btn-wa { background: #1f6b45; border-color: #1f6b45; }
+        [data-style="ledger"] .btn-outline-primary { color: var(--text); border-color: var(--line); }
+        [data-style="ledger"] .btn-outline-primary:hover { background: var(--text); color: var(--card); }
+        [data-style="ledger"] .pay-opt { border-radius: 4px; background: var(--card); }
+        [data-style="ledger"] .bi-alarm, [data-style="ledger"] .bi-clock-history { color: var(--muted) !important; }
+
+        /* صفحة الدخول */
+        [data-style="ledger"] .login-wrap { background: var(--bg); }
+        [data-style="ledger"] .login-card { border-top: 4px solid var(--ink); }
+
+        /* ================= حركات التنقل بين الصفحات ================= */
+        @view-transition { navigation: auto; }
+        /* الشريط العلوي والقائمة السفلى والجانبية تبقى ثابتة، والمحتوى بس يتحرك */
+        .topbar { view-transition-name: topbar; }
+        .bottom-nav { view-transition-name: bottomnav; }
+        .sidebar { view-transition-name: sidebar; }
+        ::view-transition-old(topbar), ::view-transition-new(topbar),
+        ::view-transition-old(bottomnav), ::view-transition-new(bottomnav),
+        ::view-transition-old(sidebar), ::view-transition-new(sidebar) { animation: none; }
+
+        /* قلب صفحة (مثل الدفتر: الصفحة تنكلب من الطرف اليمين) */
+        @keyframes pageTurnOut {
+            from { transform: perspective(1400px) rotateY(0); opacity: 1; }
+            to   { transform: perspective(1400px) rotateY(-80deg); opacity: .2; }
+        }
+        @keyframes pageTurnIn {
+            from { transform: perspective(1400px) rotateY(55deg); opacity: 0; }
+            to   { transform: perspective(1400px) rotateY(0); opacity: 1; }
+        }
+        html[data-motion="flip"]::view-transition-old(root) {
+            transform-origin: right center; animation: pageTurnOut .38s cubic-bezier(.55,.05,.75,.3) both;
+        }
+        html[data-motion="flip"]::view-transition-new(root) {
+            transform-origin: right center; animation: pageTurnIn .42s .16s cubic-bezier(.2,.7,.3,1) both;
+        }
+        html[data-motion="flip"]::view-transition-group(root) { background: var(--bg); }
+
+        /* انزلاق (الصفحة الجديدة تدخل من اليسار مثل اتجاه القراءة) */
+        @keyframes slideOutR { to { transform: translateX(30%); opacity: 0; } }
+        @keyframes slideInL { from { transform: translateX(-30%); opacity: 0; } }
+        html[data-motion="slide"]::view-transition-old(root) { animation: slideOutR .3s ease-in both; }
+        html[data-motion="slide"]::view-transition-new(root) { animation: slideInL .35s .05s ease-out both; }
+
+        /* تلاشي */
+        html[data-motion="fade"]::view-transition-old(root) { animation: fadeOnly .2s ease-in reverse both; }
+        html[data-motion="fade"]::view-transition-new(root) { animation: fadeOnly .3s ease-out both; }
+        @keyframes fadeOnly { from { opacity: 0; } to { opacity: 1; } }
+
+        html[data-motion="none"]::view-transition-old(root),
+        html[data-motion="none"]::view-transition-new(root) { animation: none; }
+
+        /* البطاقات تطلع وحدة ورا الثانية لما تنفتح الصفحة */
+        @keyframes riseIn { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+        html:not([data-motion="none"]) .main .row > [class*="col-"] { animation: riseIn .45s cubic-bezier(.2,.7,.3,1) both; }
+        html:not([data-motion="none"]) .main .row > [class*="col-"]:nth-child(2) { animation-delay: .06s; }
+        html:not([data-motion="none"]) .main .row > [class*="col-"]:nth-child(3) { animation-delay: .12s; }
+        html:not([data-motion="none"]) .main .row > [class*="col-"]:nth-child(4) { animation-delay: .18s; }
+        html:not([data-motion="none"]) .main .row > [class*="col-"]:nth-child(n+5) { animation-delay: .22s; }
+        html:not([data-motion="none"]) .main > .card { animation: riseIn .45s .15s cubic-bezier(.2,.7,.3,1) both; }
+        @media (max-width: 991px) {
+            html:not([data-motion="none"]) .table tbody tr { animation: riseIn .4s cubic-bezier(.2,.7,.3,1) both; }
+            html:not([data-motion="none"]) .table tbody tr:nth-child(2) { animation-delay: .05s; }
+            html:not([data-motion="none"]) .table tbody tr:nth-child(3) { animation-delay: .1s; }
+            html:not([data-motion="none"]) .table tbody tr:nth-child(n+4) { animation-delay: .14s; }
+        }
+
+        /* إحساس الضغطة */
+        .btn, .bottom-nav a, .bottom-nav button, .nav-side a, .stat-card, .pay-opt {
+            transition: transform .12s ease, background-color .15s ease, box-shadow .15s ease;
+        }
+        .btn:active, .bottom-nav a:active, .bottom-nav button:active, .pay-opt:active { transform: scale(.95); }
+        a .stat-card:active { transform: scale(.98); }
+        .bottom-nav .active i { animation: navPop .35s ease; }
+        @keyframes navPop { 40% { transform: translateY(-3px) scale(1.15); } }
+
+        /* احترام "تقليل الحركة" بإعدادات الجهاز */
+        @media (prefers-reduced-motion: reduce) {
+            *, ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) {
+                animation: none !important; transition: none !important;
+            }
+        }
     </style>
 </head>
 
@@ -1052,8 +1334,35 @@ BASE_HTML = """
 """
 
 
+UI_STYLES = {"classic": "الكلاسيكي (الحالي)", "ledger": "دفتر الحسابات", "glass": "زجاجي متدرج",
+             "dark": "داكن فخم", "bright": "فاتح ملوّن"}
+
+
+UI_MOTIONS = {"flip": "قلب صفحة", "slide": "انزلاق", "fade": "تلاشي", "none": "بدون حركة"}
+
+
+def current_motion():
+    try:
+        con = db()
+        m = get_setting(con, "ui_motion", "flip")
+        con.close()
+        return m if m in UI_MOTIONS else "flip"
+    except Exception:
+        return "flip"
+
+
+def current_style():
+    try:
+        con = db()
+        st = get_setting(con, "ui_style", "classic")
+        con.close()
+        return st if st in UI_STYLES else "classic"
+    except Exception:
+        return "classic"
+
+
 def page(body):
-    return render_template_string(BASE_HTML, body=body)
+    return render_template_string(BASE_HTML, body=body, ui_style=current_style(), ui_motion=current_motion())
 
 
 LOGIN_PAGE = """
@@ -1180,9 +1489,9 @@ def collection_since_charge(con):
     return money_totals(con, since=last), last
 
 
-def stat_card(title, value, icon, color, sub="", href=None, cls="col-6 col-md-4"):
+def stat_card(title, value, icon, color, sub="", href=None, cls="col-6 col-md-3"):
     inner = f"""
-            <div class="card stat-card p-4 h-100">
+            <div class="card stat-card p-4 h-100" style="--tint:{color}">
                 <span class="stat-icon" style="background:{color}22;color:{color}"><i class="bi {icon}"></i></span>
                 <h6>{title}</h6>
                 <h2 style="color:{color}">{value}</h2>
@@ -1252,7 +1561,7 @@ def dashboard():
         </tr>""" for a in recent) or '<tr><td colspan="6" class="text-muted text-center">لا توجد عمليات بعد</td></tr>'
 
     cards = "".join([
-        f"""<div class="col-6 col-md-4">
+        f"""<div class="col-6 col-md-3">
             <div class="card balance-card stat-card p-4 h-100">
                 <span class="stat-icon"><i class="bi bi-wallet2"></i></span>
                 <h6>رصيد المحفظة</h6>
@@ -1267,7 +1576,7 @@ def dashboard():
         stat_card("الأرباح هذا الشهر", f"{money(month['profit'])} د.ع", "bi-graph-up-arrow", "#10b981",
                   "من النقد فقط — يتصفر أول كل شهر"),
         stat_card("الديون", f"{money(total['debt'])} د.ع", "bi-journal-text", "#ef4444",
-                  f"على {total['debt_n']} مشترك", url_for("debts"), cls="col-12 col-md-4"),
+                  f"على {total['debt_n']} مشترك", url_for("debts")),
     ])
 
     body = f"""
@@ -4583,6 +4892,14 @@ def settings():
                       + (" والباقات رجعت للأسعار الجديدة" if request.form.get("reset_plans") == "1" else "")
                       + f" — انحفظت نسخة احتياطية بالسيرفر: backups/{os.path.basename(bpath)}", "success")
 
+        elif action == "style":
+            st = request.form.get("ui_style", "classic")
+            set_setting(con, "ui_style", st if st in UI_STYLES else "classic")
+            mo = request.form.get("ui_motion", "flip")
+            set_setting(con, "ui_motion", mo if mo in UI_MOTIONS else "flip")
+            con.commit()
+            flash(f"تم الحفظ: الشكل {UI_STYLES.get(st, UI_STYLES['classic'])} — الحركة {UI_MOTIONS.get(mo, UI_MOTIONS['flip'])} ✅", "success")
+
         elif action == "tg_token":
             token = form_text("tg_token").replace(" ", "")
             if not token:
@@ -4666,6 +4983,8 @@ def settings():
     users = con.execute("SELECT id, username, role FROM users ORDER BY id").fetchall()
     shop = get_setting(con, "shop_name")
     qp = get_setting(con, "quick_prices", "")
+    cur_style = get_setting(con, "ui_style", "classic")
+    cur_motion = get_setting(con, "ui_motion", "flip")
     tg_token = get_setting(con, "tg_token")
     tg_chat = get_setting(con, "tg_chat")
     tg_bot = get_setting(con, "tg_bot")
@@ -4727,6 +5046,23 @@ def settings():
                     <div class="col-4"><button class="btn btn-success w-100">إضافة</button></div>
                 </form>
                 <small class="text-muted d-block mt-2">يوزر "حساب الدفع من قبلي" لما يدخل يشوف بس يوزرات الدفع من قبلي ورصيدها.</small>
+            </div>
+        </div>
+
+        <div class="col-12">
+            <div class="card p-4">
+                <h5><i class="bi bi-palette text-primary"></i> شكل البرنامج</h5>
+                <form method="post" class="d-flex flex-wrap gap-2 align-items-center">
+                    <input type="hidden" name="action" value="style">
+                    {''.join(f'''<input type="radio" class="btn-check" name="ui_style" id="st_{k}" value="{k}" {"checked" if k == cur_style else ""}>
+                    <label class="btn btn-outline-primary" for="st_{k}">{v}</label>''' for k, v in UI_STYLES.items())}
+                    <div class="w-100 mt-2 small text-muted">حركة التنقل بين الصفحات:</div>
+                    {''.join(f'''<input type="radio" class="btn-check" name="ui_motion" id="mo_{k}" value="{k}" {"checked" if k == cur_motion else ""}>
+                    <label class="btn btn-sm btn-outline-secondary" for="mo_{k}">{v}</label>''' for k, v in UI_MOTIONS.items())}
+                    <div class="w-100"></div>
+                    <button class="btn btn-primary">حفظ</button>
+                </form>
+                <small class="text-muted d-block mt-2">الشكل يتغير لكل المستخدمين. الوضع الليلي (زر القمر) يشتغل ويا كل الأشكال، والداكن الفخم دائماً داكن.</small>
             </div>
         </div>
 
