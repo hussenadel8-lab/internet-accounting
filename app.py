@@ -608,7 +608,7 @@ def wallet_balance(con=None):
 
 BASE_HTML = """
 <!DOCTYPE html>
-<html lang="ar" dir="rtl" data-style="{{ ui_style }}">
+<html lang="ar" dir="rtl" data-style="{{ ui_style }}" data-motion="{{ ui_motion }}">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -1099,6 +1099,78 @@ BASE_HTML = """
         /* صفحة الدخول */
         [data-style="ledger"] .login-wrap { background: var(--bg); }
         [data-style="ledger"] .login-card { border-top: 4px solid var(--ink); }
+
+        /* ================= حركات التنقل بين الصفحات ================= */
+        @view-transition { navigation: auto; }
+        /* الشريط العلوي والقائمة السفلى والجانبية تبقى ثابتة، والمحتوى بس يتحرك */
+        .topbar { view-transition-name: topbar; }
+        .bottom-nav { view-transition-name: bottomnav; }
+        .sidebar { view-transition-name: sidebar; }
+        ::view-transition-old(topbar), ::view-transition-new(topbar),
+        ::view-transition-old(bottomnav), ::view-transition-new(bottomnav),
+        ::view-transition-old(sidebar), ::view-transition-new(sidebar) { animation: none; }
+
+        /* قلب صفحة (مثل الدفتر: الصفحة تنكلب من الطرف اليمين) */
+        @keyframes pageTurnOut {
+            from { transform: perspective(1400px) rotateY(0); opacity: 1; }
+            to   { transform: perspective(1400px) rotateY(-80deg); opacity: .2; }
+        }
+        @keyframes pageTurnIn {
+            from { transform: perspective(1400px) rotateY(55deg); opacity: 0; }
+            to   { transform: perspective(1400px) rotateY(0); opacity: 1; }
+        }
+        html[data-motion="flip"]::view-transition-old(root) {
+            transform-origin: right center; animation: pageTurnOut .38s cubic-bezier(.55,.05,.75,.3) both;
+        }
+        html[data-motion="flip"]::view-transition-new(root) {
+            transform-origin: right center; animation: pageTurnIn .42s .16s cubic-bezier(.2,.7,.3,1) both;
+        }
+        html[data-motion="flip"]::view-transition-group(root) { background: var(--bg); }
+
+        /* انزلاق (الصفحة الجديدة تدخل من اليسار مثل اتجاه القراءة) */
+        @keyframes slideOutR { to { transform: translateX(30%); opacity: 0; } }
+        @keyframes slideInL { from { transform: translateX(-30%); opacity: 0; } }
+        html[data-motion="slide"]::view-transition-old(root) { animation: slideOutR .3s ease-in both; }
+        html[data-motion="slide"]::view-transition-new(root) { animation: slideInL .35s .05s ease-out both; }
+
+        /* تلاشي */
+        html[data-motion="fade"]::view-transition-old(root) { animation: fadeOnly .2s ease-in reverse both; }
+        html[data-motion="fade"]::view-transition-new(root) { animation: fadeOnly .3s ease-out both; }
+        @keyframes fadeOnly { from { opacity: 0; } to { opacity: 1; } }
+
+        html[data-motion="none"]::view-transition-old(root),
+        html[data-motion="none"]::view-transition-new(root) { animation: none; }
+
+        /* البطاقات تطلع وحدة ورا الثانية لما تنفتح الصفحة */
+        @keyframes riseIn { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+        html:not([data-motion="none"]) .main .row > [class*="col-"] { animation: riseIn .45s cubic-bezier(.2,.7,.3,1) both; }
+        html:not([data-motion="none"]) .main .row > [class*="col-"]:nth-child(2) { animation-delay: .06s; }
+        html:not([data-motion="none"]) .main .row > [class*="col-"]:nth-child(3) { animation-delay: .12s; }
+        html:not([data-motion="none"]) .main .row > [class*="col-"]:nth-child(4) { animation-delay: .18s; }
+        html:not([data-motion="none"]) .main .row > [class*="col-"]:nth-child(n+5) { animation-delay: .22s; }
+        html:not([data-motion="none"]) .main > .card { animation: riseIn .45s .15s cubic-bezier(.2,.7,.3,1) both; }
+        @media (max-width: 991px) {
+            html:not([data-motion="none"]) .table tbody tr { animation: riseIn .4s cubic-bezier(.2,.7,.3,1) both; }
+            html:not([data-motion="none"]) .table tbody tr:nth-child(2) { animation-delay: .05s; }
+            html:not([data-motion="none"]) .table tbody tr:nth-child(3) { animation-delay: .1s; }
+            html:not([data-motion="none"]) .table tbody tr:nth-child(n+4) { animation-delay: .14s; }
+        }
+
+        /* إحساس الضغطة */
+        .btn, .bottom-nav a, .bottom-nav button, .nav-side a, .stat-card, .pay-opt {
+            transition: transform .12s ease, background-color .15s ease, box-shadow .15s ease;
+        }
+        .btn:active, .bottom-nav a:active, .bottom-nav button:active, .pay-opt:active { transform: scale(.95); }
+        a .stat-card:active { transform: scale(.98); }
+        .bottom-nav .active i { animation: navPop .35s ease; }
+        @keyframes navPop { 40% { transform: translateY(-3px) scale(1.15); } }
+
+        /* احترام "تقليل الحركة" بإعدادات الجهاز */
+        @media (prefers-reduced-motion: reduce) {
+            *, ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) {
+                animation: none !important; transition: none !important;
+            }
+        }
     </style>
 </head>
 
@@ -1266,6 +1338,19 @@ UI_STYLES = {"classic": "الكلاسيكي (الحالي)", "ledger": "دفتر
              "dark": "داكن فخم", "bright": "فاتح ملوّن"}
 
 
+UI_MOTIONS = {"flip": "قلب صفحة", "slide": "انزلاق", "fade": "تلاشي", "none": "بدون حركة"}
+
+
+def current_motion():
+    try:
+        con = db()
+        m = get_setting(con, "ui_motion", "flip")
+        con.close()
+        return m if m in UI_MOTIONS else "flip"
+    except Exception:
+        return "flip"
+
+
 def current_style():
     try:
         con = db()
@@ -1277,7 +1362,7 @@ def current_style():
 
 
 def page(body):
-    return render_template_string(BASE_HTML, body=body, ui_style=current_style())
+    return render_template_string(BASE_HTML, body=body, ui_style=current_style(), ui_motion=current_motion())
 
 
 LOGIN_PAGE = """
@@ -4810,8 +4895,10 @@ def settings():
         elif action == "style":
             st = request.form.get("ui_style", "classic")
             set_setting(con, "ui_style", st if st in UI_STYLES else "classic")
+            mo = request.form.get("ui_motion", "flip")
+            set_setting(con, "ui_motion", mo if mo in UI_MOTIONS else "flip")
             con.commit()
-            flash(f"تم تغيير شكل البرنامج إلى: {UI_STYLES.get(st, UI_STYLES['classic'])} ✅", "success")
+            flash(f"تم الحفظ: الشكل {UI_STYLES.get(st, UI_STYLES['classic'])} — الحركة {UI_MOTIONS.get(mo, UI_MOTIONS['flip'])} ✅", "success")
 
         elif action == "tg_token":
             token = form_text("tg_token").replace(" ", "")
@@ -4897,6 +4984,7 @@ def settings():
     shop = get_setting(con, "shop_name")
     qp = get_setting(con, "quick_prices", "")
     cur_style = get_setting(con, "ui_style", "classic")
+    cur_motion = get_setting(con, "ui_motion", "flip")
     tg_token = get_setting(con, "tg_token")
     tg_chat = get_setting(con, "tg_chat")
     tg_bot = get_setting(con, "tg_bot")
@@ -4968,6 +5056,10 @@ def settings():
                     <input type="hidden" name="action" value="style">
                     {''.join(f'''<input type="radio" class="btn-check" name="ui_style" id="st_{k}" value="{k}" {"checked" if k == cur_style else ""}>
                     <label class="btn btn-outline-primary" for="st_{k}">{v}</label>''' for k, v in UI_STYLES.items())}
+                    <div class="w-100 mt-2 small text-muted">حركة التنقل بين الصفحات:</div>
+                    {''.join(f'''<input type="radio" class="btn-check" name="ui_motion" id="mo_{k}" value="{k}" {"checked" if k == cur_motion else ""}>
+                    <label class="btn btn-sm btn-outline-secondary" for="mo_{k}">{v}</label>''' for k, v in UI_MOTIONS.items())}
+                    <div class="w-100"></div>
                     <button class="btn btn-primary">حفظ</button>
                 </form>
                 <small class="text-muted d-block mt-2">الشكل يتغير لكل المستخدمين. الوضع الليلي (زر القمر) يشتغل ويا كل الأشكال، والداكن الفخم دائماً داكن.</small>
