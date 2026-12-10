@@ -634,7 +634,7 @@ BASE_HTML = """
     </script>
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.rtl.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
 
@@ -984,6 +984,121 @@ BASE_HTML = """
         [data-style="bright"] .card { border-radius: 22px; }
         [data-style="bright"] .stat-card h2 { font-size: 1.7rem; }
         @media (max-width: 991px) { [data-style="bright"] .stat-card h2 { font-size: 1.3rem; } }
+
+        /* ---- 4) دفتر الحسابات: ورق وحبر، بدون تدرجات ---- */
+        [data-style="ledger"] {
+            --bg: #f4f0e6; --card: #fbf9f3; --soft: #efe9dc; --line: #ddd4c2;
+            --text: #1f1c16; --muted: #6f6656;
+            --primary: #14532d; --primary-2: #14532d; --primary-soft: #e3ecdf;
+            --ink: #1f1c16; --red-ink: #a3261b;
+            --shadow: none;
+        }
+        [data-style="ledger"][data-bs-theme="dark"] {
+            --bg: #161512; --card: #1d1b17; --soft: #24221d; --line: #35312a;
+            --text: #ede6d6; --muted: #a59a86;
+            --primary: #7fb68c; --primary-2: #7fb68c; --primary-soft: rgba(127,182,140,.12);
+            --ink: #0f0e0c; --red-ink: #e0786b;
+        }
+        [data-style="ledger"] body {
+            font-family: 'IBM Plex Sans Arabic', 'Tajawal', Tahoma, sans-serif;
+            background: var(--bg);
+            font-feature-settings: "tnum" 1;
+        }
+        [data-style="ledger"] h2, [data-style="ledger"] h3, [data-style="ledger"] h4,
+        [data-style="ledger"] h5, [data-style="ledger"] .brand { font-weight: 700; letter-spacing: 0; }
+        [data-style="ledger"] .card {
+            border-radius: 4px; box-shadow: none; border: 1px solid var(--line);
+            background: var(--card);
+        }
+        /* القائمة الجانبية والشريط بلون الحبر */
+        [data-style="ledger"] .sidebar { background: var(--ink); border: 0; }
+        [data-style="ledger"] .sidebar .brand, [data-style="ledger"] .sidebar .who { color: #f4f0e6; }
+        [data-style="ledger"] .nav-side a { color: #b9b09d; border-radius: 0; border-right: 3px solid transparent; }
+        [data-style="ledger"] .nav-side a:hover { background: rgba(255,255,255,.05); color: #f4f0e6; }
+        [data-style="ledger"] .nav-side a.active { background: transparent; color: #f4f0e6; border-right-color: #c9a227; }
+        [data-style="ledger"] .offcanvas .nav-side a { color: var(--text); }
+        [data-style="ledger"] .brand .logo, [data-style="ledger"] .topbar .logo, [data-style="ledger"] .login-card .logo {
+            background: #c9a227 !important; color: #1f1c16; border-radius: 4px !important;
+        }
+        [data-style="ledger"] .topbar { background: var(--card); border-bottom: 2px solid var(--ink); backdrop-filter: none; }
+        [data-style="ledger"][data-bs-theme="dark"] .topbar { border-bottom-color: #c9a227; }
+        [data-style="ledger"] .icon-btn { border-radius: 4px; }
+        [data-style="ledger"] .bottom-nav { box-shadow: none; border-top: 2px solid var(--ink); }
+        [data-style="ledger"] .bottom-nav .active { color: var(--text); }
+        [data-style="ledger"] .bottom-nav .active i { color: #c9a227; }
+        /* البطاقات الرقمية مثل خانات الدفتر */
+        [data-style="ledger"] .stat-card {
+            border-radius: 4px; border: 1px solid var(--line); border-top: 3px solid var(--tint, var(--ink));
+            background: var(--card) !important; min-height: 0;
+        }
+        [data-style="ledger"] .stat-card .stat-icon { display: none; }
+        [data-style="ledger"] .stat-card h6 {
+            font-size: .78rem; font-weight: 600; color: var(--muted) !important;
+            border-bottom: 1px dashed var(--line); padding-bottom: 6px; margin-bottom: 10px;
+        }
+        [data-style="ledger"] .stat-card h2, [data-style="ledger"] .stat-card h3 {
+            font-weight: 700; font-size: 1.7rem; color: var(--text);
+        }
+        [data-style="ledger"] .stat-card small { color: var(--muted) !important; }
+        [data-style="ledger"] .balance-card {
+            background: var(--ink) !important; border-color: var(--ink); border-top-color: #c9a227;
+        }
+        [data-style="ledger"] .balance-card h6 { color: #b9b09d !important; border-bottom-color: rgba(255,255,255,.15); }
+        [data-style="ledger"] .balance-card h2, [data-style="ledger"] .balance-card small { color: #f4f0e6 !important; }
+        [data-style="ledger"] .text-success { color: var(--primary) !important; }
+        [data-style="ledger"] .text-danger { color: var(--red-ink) !important; }
+        /* الأزرار والحقول */
+        [data-style="ledger"] .btn { border-radius: 4px; font-weight: 600; }
+        [data-style="ledger"] .btn-primary { background: var(--ink); border-color: var(--ink); color: #f4f0e6; }
+        [data-style="ledger"] .btn-primary:hover { background: #3a352b; border-color: #3a352b; }
+        [data-style="ledger"][data-bs-theme="dark"] .btn-primary { background: #c9a227; border-color: #c9a227; color: #1f1c16; }
+        [data-style="ledger"] .btn-success { background: var(--primary); border-color: var(--primary); }
+        [data-style="ledger"] .form-control, [data-style="ledger"] .form-select {
+            border-radius: 4px; background-color: var(--card); border: 1px solid var(--line);
+        }
+        [data-style="ledger"] .badge { border-radius: 3px; font-weight: 600; }
+        [data-style="ledger"] .alert { border-radius: 4px; border: 1px solid var(--line); }
+        /* الجداول مثل سطور الدفتر */
+        [data-style="ledger"] .table thead th { background: transparent !important; border-bottom: 2px solid var(--ink) !important;
+            border-radius: 0 !important; color: var(--text); }
+        [data-style="ledger"] .table > :not(caption) > * > * { border-bottom: 1px solid var(--line); }
+        @media (max-width: 991px) {
+            [data-style="ledger"] .table tr { background: var(--card); border: 1px solid var(--line); border-radius: 4px;
+                border-right: 3px solid var(--ink); }
+            [data-style="ledger"] .stat-card h2, [data-style="ledger"] .stat-card h3 { font-size: 1.25rem; }
+        }
+        /* ألوان الدفتر بدل ألوان البطاقات العامة */
+        [data-style="ledger"] .stat-card h2 { color: var(--text) !important; }
+        [data-style="ledger"] .stat-card[style*="#4f46e5"] { border-top-color: var(--text); }
+        [data-style="ledger"] .stat-card[style*="#10b981"] { border-top-color: var(--primary); }
+        [data-style="ledger"] .stat-card[style*="#10b981"] h2 { color: var(--primary) !important; }
+        [data-style="ledger"] .stat-card[style*="#ef4444"] { border-top-color: var(--red-ink); }
+        [data-style="ledger"] .stat-card[style*="#ef4444"] h2 { color: var(--red-ink) !important; }
+        [data-style="ledger"] .text-primary, [data-style="ledger"] .text-info { color: var(--text) !important; }
+        [data-style="ledger"] a:not(.btn):not(.alert-link) { color: var(--text); }
+        [data-style="ledger"] .bottom-nav a:not(.active):not(.btn), [data-style="ledger"] .bottom-nav button:not(.active) { color: var(--muted); }
+        [data-style="ledger"] .bottom-nav .active { color: var(--text) !important; }
+        [data-style="ledger"] .sidebar .nav-side a { color: #b9b09d; }
+        [data-style="ledger"] .sidebar .nav-side a.active, [data-style="ledger"] .sidebar .nav-side a:hover { color: #f4f0e6; }
+        [data-style="ledger"] .btn-success, [data-style="ledger"] .btn-success:hover { color: #f4f0e6; }
+        [data-style="ledger"] .stat-card.balance-card h2 { color: #f4f0e6 !important; }
+        [data-style="ledger"] .badge.bg-success { background: var(--primary) !important; color: #f4f0e6 !important; }
+        [data-style="ledger"] .badge.bg-danger { background: var(--red-ink) !important; }
+        [data-style="ledger"] .badge.bg-warning { background: #c9a227 !important; color: #1f1c16 !important; }
+        [data-style="ledger"] .badge.bg-info { background: #d9cfb8 !important; color: #1f1c16 !important; }
+        [data-style="ledger"] .badge[class*="-subtle"] { background: var(--soft) !important; color: var(--text) !important;
+            border: 1px solid var(--line); }
+        [data-style="ledger"] .btn-warning { background: #c9a227; border-color: #c9a227; color: #1f1c16; }
+        [data-style="ledger"] .btn-outline-warning { color: #8a6d12; border-color: #c9a227; }
+        [data-style="ledger"] .btn-wa { background: #1f6b45; border-color: #1f6b45; }
+        [data-style="ledger"] .btn-outline-primary { color: var(--text); border-color: var(--line); }
+        [data-style="ledger"] .btn-outline-primary:hover { background: var(--text); color: var(--card); }
+        [data-style="ledger"] .pay-opt { border-radius: 4px; background: var(--card); }
+        [data-style="ledger"] .bi-alarm, [data-style="ledger"] .bi-clock-history { color: var(--muted) !important; }
+
+        /* صفحة الدخول */
+        [data-style="ledger"] .login-wrap { background: var(--bg); }
+        [data-style="ledger"] .login-card { border-top: 4px solid var(--ink); }
     </style>
 </head>
 
@@ -1147,7 +1262,8 @@ BASE_HTML = """
 """
 
 
-UI_STYLES = {"classic": "الكلاسيكي (الحالي)", "glass": "زجاجي متدرج", "dark": "داكن فخم", "bright": "فاتح ملوّن"}
+UI_STYLES = {"classic": "الكلاسيكي (الحالي)", "ledger": "دفتر الحسابات", "glass": "زجاجي متدرج",
+             "dark": "داكن فخم", "bright": "فاتح ملوّن"}
 
 
 def current_style():
