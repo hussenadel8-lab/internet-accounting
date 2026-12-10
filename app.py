@@ -608,7 +608,7 @@ def wallet_balance(con=None):
 
 BASE_HTML = """
 <!DOCTYPE html>
-<html lang="ar" dir="rtl">
+<html lang="ar" dir="rtl" data-style="{{ ui_style }}">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -628,6 +628,7 @@ BASE_HTML = """
             let t = null;
             try { t = localStorage.getItem('theme'); } catch (e) {}
             if (!t) t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+            if (document.documentElement.dataset.style === 'dark') t = 'dark';  // الستايل الداكن دائماً داكن
             document.documentElement.setAttribute('data-bs-theme', t);
         })();
     </script>
@@ -889,6 +890,100 @@ BASE_HTML = """
                 var(--bg);
         }
         .login-card { width: 100%; max-width: 410px; padding: 34px 28px !important; }
+
+        /* ================= ستايلات الواجهة (تنختار من الإعدادات) ================= */
+
+        /* ---- 1) زجاجي متدرج ---- */
+        [data-style="glass"] body {
+            background:
+                radial-gradient(900px 600px at 100% -10%, rgba(124,58,237,.35), transparent 60%),
+                radial-gradient(800px 600px at -10% 30%, rgba(59,130,246,.30), transparent 60%),
+                radial-gradient(700px 500px at 60% 110%, rgba(236,72,153,.22), transparent 60%),
+                #eef0fb;
+            background-attachment: fixed;
+        }
+        [data-style="glass"][data-bs-theme="dark"] body {
+            background:
+                radial-gradient(900px 600px at 100% -10%, rgba(124,58,237,.45), transparent 60%),
+                radial-gradient(800px 600px at -10% 30%, rgba(37,99,235,.35), transparent 60%),
+                radial-gradient(700px 500px at 60% 110%, rgba(219,39,119,.25), transparent 60%),
+                #0a0d1c;
+            background-attachment: fixed;
+        }
+        [data-style="glass"] .bottom-nav { background: rgba(255,255,255,.97) !important; }
+        [data-style="glass"][data-bs-theme="dark"] .bottom-nav { background: rgba(14,17,36,.97) !important; }
+        [data-style="glass"] .card, [data-style="glass"] .sidebar, [data-style="glass"] .topbar {
+            background: rgba(255,255,255,.55) !important;
+            backdrop-filter: blur(18px) saturate(160%);
+            -webkit-backdrop-filter: blur(18px) saturate(160%);
+            border-color: rgba(255,255,255,.65) !important;
+        }
+        [data-style="glass"][data-bs-theme="dark"] .card, [data-style="glass"][data-bs-theme="dark"] .sidebar,
+        [data-style="glass"][data-bs-theme="dark"] .topbar {
+            background: rgba(20,24,48,.55) !important;
+            border-color: rgba(255,255,255,.10) !important;
+        }
+        [data-style="glass"] .balance-card {
+            background: linear-gradient(135deg, rgba(79,70,229,.92), rgba(168,85,247,.88)) !important;
+        }
+        [data-style="glass"] .stat-card h2 { text-shadow: 0 1px 0 rgba(255,255,255,.4); }
+        [data-style="glass"] .table tr { background: rgba(255,255,255,.35); }
+        [data-style="glass"][data-bs-theme="dark"] .table tr { background: rgba(255,255,255,.04); }
+        [data-style="glass"] .form-control, [data-style="glass"] .form-select { background-color: rgba(255,255,255,.6); }
+        [data-style="glass"][data-bs-theme="dark"] .form-control, [data-style="glass"][data-bs-theme="dark"] .form-select { background-color: rgba(255,255,255,.06); }
+
+        /* ---- 2) داكن فخم (ذهبي) ---- */
+        [data-style="dark"] {
+            --bg: #07090f; --card: #10141d; --soft: #171c27; --line: #232a38;
+            --text: #eef1f6; --muted: #8b95a7;
+            --primary: #e8b84a; --primary-2: #f5d27a; --primary-soft: rgba(232,184,74,.12);
+        }
+        [data-style="dark"] body {
+            background: radial-gradient(1000px 500px at 100% 0%, rgba(232,184,74,.08), transparent 60%), var(--bg);
+            background-attachment: fixed;
+        }
+        [data-style="dark"] .card { border-color: var(--line); box-shadow: 0 10px 30px rgba(0,0,0,.45); }
+        [data-style="dark"] .balance-card {
+            background: linear-gradient(135deg, #1c1a12, #3a2f12 55%, #6b5419) !important;
+            border: 1px solid rgba(232,184,74,.45) !important;
+        }
+        [data-style="dark"] .balance-card h2 { color: #f5d27a; }
+        [data-style="dark"] .stat-card { border-top: 2px solid var(--tint, var(--primary)); }
+        [data-style="dark"] .stat-card h2 { letter-spacing: .3px; }
+        [data-style="dark"] .brand .logo, [data-style="dark"] .topbar .logo {
+            background: linear-gradient(135deg, #b8860b, #f5d27a) !important; color: #1b1608;
+        }
+        [data-style="dark"] .btn-primary { background: #e8b84a; border-color: #e8b84a; color: #1b1608; }
+        [data-style="dark"] .btn-primary:hover { background: #f5d27a; border-color: #f5d27a; color: #1b1608; }
+        [data-style="dark"] .nav-side a.active, [data-style="dark"] .bottom-nav .active { color: #f5d27a; }
+
+        /* ---- 3) فاتح ملوّن ---- */
+        [data-style="bright"] body {
+            background-color: #f7f8fc;
+            background-image: radial-gradient(rgba(79,70,229,.10) 1px, transparent 1px);
+            background-size: 18px 18px;
+        }
+        [data-style="bright"][data-bs-theme="dark"] body {
+            background-color: #0b1120;
+            background-image: radial-gradient(rgba(255,255,255,.06) 1px, transparent 1px);
+        }
+        [data-style="bright"] .stat-card {
+            background: color-mix(in srgb, var(--tint, #4f46e5) 9%, var(--card)) !important;
+            border: 0; border-top: 5px solid var(--tint, #4f46e5);
+        }
+        [data-style="bright"] .stat-card .stat-icon {
+            position: static; display: inline-grid; margin-bottom: 10px;
+            width: 46px; height: 46px; font-size: 1.35rem; border-radius: 14px;
+            background: var(--tint, #4f46e5) !important; color: #fff !important;
+            box-shadow: 0 6px 14px color-mix(in srgb, var(--tint, #4f46e5) 35%, transparent);
+        }
+        [data-style="bright"] .balance-card {
+            background: linear-gradient(135deg, #2563eb, #06b6d4) !important; border-top: 0;
+        }
+        [data-style="bright"] .balance-card .stat-icon { background: rgba(255,255,255,.25) !important; box-shadow: none; }
+        [data-style="bright"] .card { border-radius: 22px; }
+        [data-style="bright"] .stat-card h2 { font-size: 1.7rem; }
+        @media (max-width: 991px) { [data-style="bright"] .stat-card h2 { font-size: 1.3rem; } }
     </style>
 </head>
 
@@ -1052,8 +1147,21 @@ BASE_HTML = """
 """
 
 
+UI_STYLES = {"classic": "الكلاسيكي (الحالي)", "glass": "زجاجي متدرج", "dark": "داكن فخم", "bright": "فاتح ملوّن"}
+
+
+def current_style():
+    try:
+        con = db()
+        st = get_setting(con, "ui_style", "classic")
+        con.close()
+        return st if st in UI_STYLES else "classic"
+    except Exception:
+        return "classic"
+
+
 def page(body):
-    return render_template_string(BASE_HTML, body=body)
+    return render_template_string(BASE_HTML, body=body, ui_style=current_style())
 
 
 LOGIN_PAGE = """
@@ -1180,9 +1288,9 @@ def collection_since_charge(con):
     return money_totals(con, since=last), last
 
 
-def stat_card(title, value, icon, color, sub="", href=None, cls="col-6 col-md-4"):
+def stat_card(title, value, icon, color, sub="", href=None, cls="col-6 col-md-3"):
     inner = f"""
-            <div class="card stat-card p-4 h-100">
+            <div class="card stat-card p-4 h-100" style="--tint:{color}">
                 <span class="stat-icon" style="background:{color}22;color:{color}"><i class="bi {icon}"></i></span>
                 <h6>{title}</h6>
                 <h2 style="color:{color}">{value}</h2>
@@ -1252,7 +1360,7 @@ def dashboard():
         </tr>""" for a in recent) or '<tr><td colspan="6" class="text-muted text-center">لا توجد عمليات بعد</td></tr>'
 
     cards = "".join([
-        f"""<div class="col-6 col-md-4">
+        f"""<div class="col-6 col-md-3">
             <div class="card balance-card stat-card p-4 h-100">
                 <span class="stat-icon"><i class="bi bi-wallet2"></i></span>
                 <h6>رصيد المحفظة</h6>
@@ -1267,7 +1375,7 @@ def dashboard():
         stat_card("الأرباح هذا الشهر", f"{money(month['profit'])} د.ع", "bi-graph-up-arrow", "#10b981",
                   "من النقد فقط — يتصفر أول كل شهر"),
         stat_card("الديون", f"{money(total['debt'])} د.ع", "bi-journal-text", "#ef4444",
-                  f"على {total['debt_n']} مشترك", url_for("debts"), cls="col-12 col-md-4"),
+                  f"على {total['debt_n']} مشترك", url_for("debts")),
     ])
 
     body = f"""
@@ -4583,6 +4691,12 @@ def settings():
                       + (" والباقات رجعت للأسعار الجديدة" if request.form.get("reset_plans") == "1" else "")
                       + f" — انحفظت نسخة احتياطية بالسيرفر: backups/{os.path.basename(bpath)}", "success")
 
+        elif action == "style":
+            st = request.form.get("ui_style", "classic")
+            set_setting(con, "ui_style", st if st in UI_STYLES else "classic")
+            con.commit()
+            flash(f"تم تغيير شكل البرنامج إلى: {UI_STYLES.get(st, UI_STYLES['classic'])} ✅", "success")
+
         elif action == "tg_token":
             token = form_text("tg_token").replace(" ", "")
             if not token:
@@ -4666,6 +4780,7 @@ def settings():
     users = con.execute("SELECT id, username, role FROM users ORDER BY id").fetchall()
     shop = get_setting(con, "shop_name")
     qp = get_setting(con, "quick_prices", "")
+    cur_style = get_setting(con, "ui_style", "classic")
     tg_token = get_setting(con, "tg_token")
     tg_chat = get_setting(con, "tg_chat")
     tg_bot = get_setting(con, "tg_bot")
@@ -4727,6 +4842,19 @@ def settings():
                     <div class="col-4"><button class="btn btn-success w-100">إضافة</button></div>
                 </form>
                 <small class="text-muted d-block mt-2">يوزر "حساب الدفع من قبلي" لما يدخل يشوف بس يوزرات الدفع من قبلي ورصيدها.</small>
+            </div>
+        </div>
+
+        <div class="col-12">
+            <div class="card p-4">
+                <h5><i class="bi bi-palette text-primary"></i> شكل البرنامج</h5>
+                <form method="post" class="d-flex flex-wrap gap-2 align-items-center">
+                    <input type="hidden" name="action" value="style">
+                    {''.join(f'''<input type="radio" class="btn-check" name="ui_style" id="st_{k}" value="{k}" {"checked" if k == cur_style else ""}>
+                    <label class="btn btn-outline-primary" for="st_{k}">{v}</label>''' for k, v in UI_STYLES.items())}
+                    <button class="btn btn-primary">حفظ</button>
+                </form>
+                <small class="text-muted d-block mt-2">الشكل يتغير لكل المستخدمين. الوضع الليلي (زر القمر) يشتغل ويا كل الأشكال، والداكن الفخم دائماً داكن.</small>
             </div>
         </div>
 
