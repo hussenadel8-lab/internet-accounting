@@ -247,6 +247,8 @@ def init_db():
         cur.execute("ALTER TABLE plans ADD COLUMN self_price INTEGER")
 
     # وقت دقيق لكل شحنة (حتى تقرير الشحنة يطلع اليوزرات الي انستلموا قبلها بالضبط)
+    if not column_exists(cur, "wallet_transactions", "activation_id"):
+        cur.execute("ALTER TABLE wallet_transactions ADD COLUMN activation_id INTEGER")
     if not column_exists(cur, "wallet_transactions", "marker"):
         cur.execute("ALTER TABLE wallet_transactions ADD COLUMN marker TEXT")
 
@@ -407,7 +409,7 @@ def record_previous(con, subscriber_id, plan_id, start, retail, payment_type, wh
     plan = con.execute("SELECT * FROM plans WHERE id = ?", (plan_id,)).fetchone()
     if not plan or payment_type not in NEW_PAY_TYPES:
         return False
-    if con.execute("SELECT 1 FROM activations WHERE subscriber_id = ? AND substr(operation_date, 1, 10) = ?",
+    if con.execute("SELECT 1 FROM activations WHERE subscriber_id = ? AND substr(operation_date, 1, 10) = ? AND operation_type != 'صيانة'",
                    (subscriber_id, start)).fetchone():
         return False
     wholesale = plan["wholesale_price"] if wholesale is None else wholesale
@@ -450,6 +452,8 @@ def set_setting(con, key, value):
 
 
 def payment_badge(kind):
+    if kind == MAINT:
+        return '<span class="badge bg-warning text-dark"><i class="bi bi-tools"></i> صيانة</span>'
     if kind == PAY_DEBT:
         return '<span class="badge bg-danger-subtle text-danger-emphasis">دين</span>'
     if kind == PAY_SELF:
@@ -585,6 +589,7 @@ def check_csrf():
 
 
 MAINT = "صيانة"
+REFUND = "استرجاع"   # إرجاع مبلغ للمحفظة (تصحيح غلط) — يضيف للرصيد بدون ما يصفّر التحصيل
 
 
 def maintenance_fee(con):
@@ -601,6 +606,23 @@ def record_maintenance(con, notes=""):
     return fee
 
 
+def record_subscriber_maintenance(con, s, notes=""):
+    """صيانة على مشترك: تنخصم من المحفظة وتنسجل بسجله، بدون شهر وبدون ربح."""
+    fee = maintenance_fee(con)
+    now = now_str()
+    cur = con.execute("""
+        INSERT INTO activations
+        (subscriber_id, plan_id, operation_type, amount, retail_price, profit,
+         payment_type, paid_amount, settled_at, notes, operation_date)
+        VALUES (?, ?, 'صيانة', ?, 0, 0, 'صيانة', 0, NULL, ?, ?)
+    """, (s["id"], s["plan_id"], fee, notes, now))
+    con.execute("""
+        INSERT INTO wallet_transactions (transaction_type, amount, notes, created_at, activation_id)
+        VALUES ('صيانة', ?, ?, ?, ?)
+    """, (fee, f"صيانة - {s['username']}" + (f" - {notes}" if notes else ""), now, cur.lastrowid))
+    return fee
+
+
 def warn_negative_wallet():
     """تنبيه إذا رصيد المحفظة صار بالسالب."""
     bal = wallet_balance()
@@ -614,7 +636,7 @@ def wallet_balance(con=None):
     result = con.execute("""
         SELECT COALESCE(SUM(
             CASE
-                WHEN transaction_type = 'شحن' THEN amount
+                WHEN transaction_type IN ('شحن', 'استرجاع') THEN amount
                 WHEN transaction_type IN ('خصم', 'صيانة') THEN -amount
                 ELSE 0
             END
@@ -1540,7 +1562,7 @@ def dashboard():
     subscribers_count = con.execute("SELECT COUNT(*) AS c FROM subscribers WHERE self_only = 0").fetchone()["c"]
     month = money_totals(con, since=month_start)
     total = money_totals(con)
-    month_ops = con.execute(f"SELECT COUNT(*) AS c FROM activations WHERE operation_date >= ? AND {MAIN_ONLY}",
+    month_ops = con.execute(f"SELECT COUNT(*) AS c FROM activations WHERE operation_date >= ? AND operation_type != 'صيانة' AND {MAIN_ONLY}",
                             (month_start,)).fetchone()["c"]
 
     warn_until = (date.today() + timedelta(days=EXPIRY_WARNING_DAYS)).strftime("%Y-%m-%d")
@@ -1823,7 +1845,7 @@ def wallet():
         kind = request.form.get("kind", "شحن")
         notes = form_text("notes")
 
-        if kind not in ("شحن", "خصم", MAINT):
+        if kind not in ("شحن", "خصم", MAINT, REFUND):
             kind = "شحن"
         con = db()
         if kind == MAINT:
@@ -1843,7 +1865,7 @@ def wallet():
         con.execute("""
             INSERT INTO wallet_transactions (transaction_type, amount, notes, created_at, marker)
             VALUES (?, ?, ?, ?, ?)
-        """, (kind, amount, notes or "خصم يدوي", now_str(), marker if kind == "شحن" else None))
+        """, (kind, amount, notes or ("إرجاع مبلغ (تصحيح)" if kind == REFUND else "خصم يدوي"), now_str(), marker if kind == "شحن" else None))
         if kind == "شحن":
             set_setting(con, "collection_reset_at", marker)
         con.commit()
@@ -1853,6 +1875,8 @@ def wallet():
             flash(f"تم شحن المحفظة بنجاح — وتصفّر تحصيل المبالغ (جان {money(before)} د.ع)", "success")
         elif kind == MAINT:
             flash(f"تم تسجيل صيانة وخصم {money(amount)} د.ع من المحفظة", "success")
+        elif kind == REFUND:
+            flash(f"رجع {money(amount)} د.ع للمحفظة (تصحيح) — التحصيل ما تصفّر", "success")
         else:
             flash("تم خصم المبلغ من المحفظة", "success")
         warn_negative_wallet()
@@ -1874,10 +1898,11 @@ def wallet():
     rows = ""
     for item in transactions:
         charge = item["transaction_type"] == "شحن"
+        plus = charge or item["transaction_type"] == REFUND
         rows += f"""
         <tr>
             <td>{'<span class="badge bg-warning text-dark">صيانة</span>' if item['transaction_type'] == MAINT else esc(item['transaction_type'])}</td>
-            <td class="{'text-success' if charge else 'text-danger'}">{'+' if charge else '-'}{money(item['amount'])}</td>
+            <td class="{'text-success' if plus else 'text-danger'}">{'+' if plus else '-'}{money(item['amount'])}</td>
             <td>{esc(item['notes'])}
                 {f'<a href="{url_for("charge_report", charge_id=item["id"])}" class="btn btn-sm btn-outline-primary ms-1"><i class="bi bi-receipt"></i> اليوزرات</a>' if charge else ''}</td>
             <td>{esc(item['created_at'])}</td>
@@ -1910,6 +1935,7 @@ def wallet():
                     <option value="شحن">شحن (إضافة)</option>
                     <option value="خصم">خصم يدوي</option>
                     <option value="صيانة">صيانة</option>
+                    <option value="استرجاع">إرجاع مبلغ (تصحيح غلط)</option>
                 </select>
             </div>
             <div class="col-md-3">
@@ -2023,7 +2049,7 @@ def subscriber_form_fields(plans_list, s=None, with_expiry=False):
 def delete_form(subscriber_id, label=True, cls="btn-sm"):
     return f"""
         <form method="post" action="{url_for('delete_subscriber', subscriber_id=subscriber_id)}" class="d-inline"
-              data-confirm="سيتم حذف المشترك وكل عملياته نهائياً. متأكد؟">
+              data-confirm="سيتم حذف المشترك وكل عملياته نهائياً، والفلوس ما ترجع للمحفظة. إذا تريد تلغي تفعيل مكرر استخدم زر (إلغاء) جنب العملية بصفحة المشترك. متأكد من الحذف؟">
             <button class="btn {cls} btn-outline-danger"><i class="bi bi-trash3"></i>{' حذف' if label else ''}</button>
         </form>"""
 
@@ -2364,10 +2390,19 @@ def self_status(h):
 
 
 def op_action(h, subscriber_id):
-    """زر العملية بصفحة المشترك: ترحيل للدين، استلمت لـ"من قبلي"، تعديل للباقي."""
+    """زر العملية بصفحة المشترك: ترحيل للدين، حذف للصيانة، تعديل للباقي."""
+    if h["operation_type"] == MAINT:
+        return f"""<form method="post" action="{url_for('delete_maintenance', op_id=h['id'])}"
+            data-confirm="حذف الصيانة؟ يرجع المبلغ للمحفظة"><button class="btn btn-sm btn-outline-danger">حذف</button></form>"""
+    if h["operation_type"] == "تفعيل":
+        msg = f"إلغاء هذا التفعيل؟ يرجع {money(h['amount'])} د.ع للمحفظة وينقص {SUBSCRIPTION_DAYS} يوم من الانتهاء، والمشترك يبقى"
+    else:
+        msg = "إلغاء هذه العملية؟ (اشتراك سابق — ما يرجع شي للمحفظة)"
+    cancel = f"""<form method="post" action="{url_for('cancel_operation', op_id=h['id'])}" class="d-inline"
+            data-confirm="{msg}"><button class="btn btn-sm btn-outline-danger"><i class="bi bi-x-circle"></i> إلغاء</button></form>"""
     if h["payment_type"] == PAY_DEBT:
-        return f'<a href="{url_for("settle_operation", op_id=h["id"])}" class="btn btn-sm btn-warning">ترحيل</a>'
-    return f'<a href="{url_for("settle_operation", op_id=h["id"])}" class="btn btn-sm btn-outline-secondary">تعديل</a>'
+        return f'<a href="{url_for("settle_operation", op_id=h["id"])}" class="btn btn-sm btn-warning">ترحيل</a> ' + cancel
+    return f'<a href="{url_for("settle_operation", op_id=h["id"])}" class="btn btn-sm btn-outline-secondary">تعديل</a> ' + cancel
 
 
 @app.route("/subscribers/<int:subscriber_id>", methods=["GET", "POST"])
@@ -2450,10 +2485,8 @@ def subscriber_detail(subscriber_id):
         <h2 class="mb-0">المشترك: {esc(s['name'])}</h2>
         <div>
             <a href="{url_for('activate', subscriber_id=subscriber_id)}" class="btn btn-success">تفعيل</a>
-            <form method="post" action="{url_for('wallet')}" class="d-inline" data-confirm="تسجيل صيانة على {esc(s['username'])}؟ (تنخصم من المحفظة)">
-                <input type="hidden" name="kind" value="صيانة">
-                <input type="hidden" name="notes" value="{esc(s['name'])} ({esc(s['username'])})">
-                <input type="hidden" name="back" value="{url_for('subscriber_detail', subscriber_id=subscriber_id)}">
+            <form method="post" action="{url_for('activate', subscriber_id=subscriber_id)}" class="d-inline" data-confirm="تسجيل صيانة على {esc(s['username'])}؟ (تنخصم من المحفظة)">
+                <input type="hidden" name="op" value="maint">
                 <button class="btn btn-outline-warning"><i class="bi bi-tools"></i> صيانة</button>
             </form>
             <a href="{url_for('transfer', subscriber_id=subscriber_id)}" class="btn btn-warning">ترحيل</a>
@@ -2611,6 +2644,16 @@ def perform_activation(subscriber_id):
         flash("المشترك غير موجود", "danger")
         return redirect(url_for("subscribers"))
 
+    if request.form.get("op") == "maint":
+        fee = record_subscriber_maintenance(con, subscriber, form_text("notes"))
+        con.commit()
+        con.close()
+        flash(f"تم تسجيل صيانة على {subscriber['username']} وخصم {money(fee)} د.ع من المحفظة (بدون تغيير الاشتراك)", "success")
+        warn_negative_wallet()
+        nxt = request.form.get("next") or ""
+        return redirect(nxt if nxt.startswith("/") and not nxt.startswith("//")
+                        else url_for("subscriber_detail", subscriber_id=subscriber_id))
+
     try:
         plan_id = int(request.form.get("plan_id") or subscriber["plan_id"])
     except ValueError:
@@ -2696,6 +2739,7 @@ def activate(subscriber_id):
     plans_list = con.execute("SELECT * FROM plans ORDER BY category, id").fetchall()
     balance = wallet_balance(con)
     prices = quick_prices(con, subscriber["retail_price"])
+    maint_fee = maintenance_fee(con)
     con.close()
 
     low = balance < subscriber["wholesale_price"]
@@ -2720,6 +2764,18 @@ def activate(subscriber_id):
         <div class="col-lg-8 order-lg-1">
             <div class="card p-4">
                 <form method="post" class="pay-form">
+                    <label class="form-label">العملية</label>
+                    <div class="pay-options mb-3">
+                        <input type="radio" class="btn-check" name="op" id="opAct" value="activate" checked onchange="opMode(this.form)">
+                        <label class="pay-opt" for="opAct"><i class="bi bi-lightning-charge"></i><b>تفعيل</b><small>شهر جديد</small></label>
+                        <input type="radio" class="btn-check" name="op" id="opMaint" value="maint" onchange="opMode(this.form)">
+                        <label class="pay-opt debt" for="opMaint"><i class="bi bi-tools" style="color:#d97706"></i><b>صيانة</b><small>خصم {money(maint_fee)} بس</small></label>
+                    </div>
+                    <div class="maint-box alert alert-warning small" style="display:none">
+                        <i class="bi bi-tools"></i> تنخصم <b>{money(maint_fee)} د.ع</b> من المحفظة، <b>بدون</b> إضافة شهر وبدون ربح،
+                        وتنسجل بسجل المشترك. تشتغل حتى لو المشترك مفعّل.
+                    </div>
+                    <div class="act-box">
                     <label class="form-label">الباقة</label>
                     <select name="plan_id" class="form-select mb-2" onchange="payCalc(this.form)">{plan_options(plans_list, subscriber['plan_id'])}</select>
                     <small class="text-muted d-block mb-3">يُضاف {SUBSCRIPTION_DAYS} يوم ويُخصم سعر الجملة من المحفظة.
@@ -2731,12 +2787,13 @@ def activate(subscriber_id):
                     <div class="mb-3">{pay_choice_html()}</div>
 
                     <div class="alert pay-summary mb-3" style="background:var(--soft)"></div>
+                    </div>
 
                     <label class="form-label">ملاحظات</label>
                     <textarea name="notes" class="form-control mb-3" rows="2" placeholder="اكتب الملاحظات هنا"></textarea>
 
                     <div class="d-flex gap-2">
-                        <button class="btn btn-success flex-fill py-3"><i class="bi bi-check2-circle"></i> تأكيد التفعيل</button>
+                        <button class="btn btn-success flex-fill py-3 submit-btn"><i class="bi bi-check2-circle"></i> <span>تأكيد التفعيل</span></button>
                         <a href="{url_for('subscribers')}" class="btn btn-outline-secondary py-3">رجوع</a>
                     </div>
                 </form>
@@ -2744,6 +2801,16 @@ def activate(subscriber_id):
         </div>
     </div>
     {PAY_CALC_JS}
+    <script>
+        function opMode(f) {{
+            const m = f.op.value === 'maint';
+            f.querySelector('.act-box').style.display = m ? 'none' : '';
+            f.querySelector('.maint-box').style.display = m ? '' : 'none';
+            const b = f.querySelector('.submit-btn');
+            b.classList.toggle('btn-success', !m); b.classList.toggle('btn-warning', m);
+            b.querySelector('span').textContent = m ? 'تسجيل الصيانة' : 'تأكيد التفعيل';
+        }}
+    </script>
     """
     return page(body)
 
@@ -2788,9 +2855,10 @@ def transfer(subscriber_id):
     """, (subscriber_id,)).fetchall()
     last = con.execute("""
         SELECT a.*, p.name AS plan_name, p.retail_price AS plan_retail, p.self_price AS plan_self FROM activations a JOIN plans p ON p.id = a.plan_id
-        WHERE a.subscriber_id = ? ORDER BY a.id DESC LIMIT 1
+        WHERE a.subscriber_id = ? AND a.operation_type != 'صيانة' ORDER BY a.id DESC LIMIT 1
     """, (subscriber_id,)).fetchone()
     prices = quick_prices(con, s["retail_price"])
+    maint_fee = maintenance_fee(con)
     con.close()
 
     here = url_for("transfer", subscriber_id=subscriber_id)
@@ -2814,11 +2882,73 @@ def transfer(subscriber_id):
         </div>
     </div>
     {intro}
-    <div style="max-width:720px">{cards}</div>
+    <div style="max-width:720px">{cards}
+        <form method="post" action="{url_for('activate', subscriber_id=subscriber_id)}" class="card p-3 mb-3 d-flex flex-row flex-wrap align-items-center gap-2"
+              data-confirm="تسجيل صيانة على {esc(s['username'])}؟ تنخصم {money(maint_fee)} د.ع">
+            <input type="hidden" name="op" value="maint">
+            <input type="hidden" name="next" value="{url_for('transfer', subscriber_id=subscriber_id)}">
+            <span class="flex-grow-1"><i class="bi bi-tools text-warning"></i> <b>صيانة</b> — تنخصم {money(maint_fee)} د.ع بدون تغيير الاشتراك</span>
+            <input name="notes" class="form-control form-control-sm" style="max-width:200px" placeholder="ملاحظة (اختياري)">
+            <button class="btn btn-warning"><i class="bi bi-tools"></i> تسجيل صيانة</button>
+        </form>
+    </div>
     <a href="{url_for('subscriber_detail', subscriber_id=subscriber_id)}" class="btn btn-outline-secondary">رجوع للمشترك</a>
     {PAY_CALC_JS}
     """
     return page(body)
+
+
+@app.route("/operations/<int:op_id>/delete-maintenance", methods=["POST"])
+@login_required
+def delete_maintenance(op_id):
+    con = db()
+    op = con.execute("SELECT subscriber_id FROM activations WHERE id = ? AND operation_type = 'صيانة'", (op_id,)).fetchone()
+    if op:
+        con.execute("DELETE FROM wallet_transactions WHERE activation_id = ? AND transaction_type = 'صيانة'", (op_id,))
+        con.execute("DELETE FROM activations WHERE id = ?", (op_id,))
+        con.commit()
+        flash("انحذفت الصيانة ورجع المبلغ للمحفظة", "success")
+    con.close()
+    return redirect(url_for("subscriber_detail", subscriber_id=op["subscriber_id"]) if op else url_for("subscribers"))
+
+
+@app.route("/operations/<int:op_id>/cancel", methods=["POST"])
+@login_required
+def cancel_operation(op_id):
+    """يلغي عملية وحدة (مثلاً تفعيل مكرر بالغلط) بدون حذف المشترك:
+    يرجع سعر الجملة للمحفظة وينقص مدة الاشتراك من تاريخ الانتهاء."""
+    con = db()
+    op = con.execute("""
+        SELECT a.*, s.username, s.expiry_date FROM activations a
+        JOIN subscribers s ON s.id = a.subscriber_id
+        WHERE a.id = ? AND a.operation_type <> 'صيانة'
+    """, (op_id,)).fetchone()
+    if not op:
+        con.close()
+        flash("العملية غير موجودة", "danger")
+        return redirect(url_for("subscribers"))
+
+    msg = "انلغت العملية"
+    if op["operation_type"] == "تفعيل":
+        con.execute("""
+            INSERT INTO wallet_transactions (transaction_type, amount, notes, created_at, activation_id)
+            VALUES (?, ?, ?, ?, ?)
+        """, (REFUND, op["amount"], f"إلغاء تفعيل - {op['username']} ({(op['operation_date'] or '')[:10]})",
+              now_str(), op_id))
+        exp = parse_date(op["expiry_date"])
+        if exp:
+            new_exp = (datetime.strptime(exp, "%Y-%m-%d") - timedelta(days=SUBSCRIPTION_DAYS)).strftime("%Y-%m-%d")
+            con.execute("UPDATE subscribers SET expiry_date = ? WHERE id = ?", (new_exp, op["subscriber_id"]))
+            msg = (f"انلغى التفعيل ورجع {money(op['amount'])} د.ع للمحفظة، "
+                   f"والانتهاء صار {new_exp}")
+        else:
+            msg = f"انلغى التفعيل ورجع {money(op['amount'])} د.ع للمحفظة"
+    con.execute("DELETE FROM self_wallet WHERE activation_id = ?", (op_id,))
+    con.execute("DELETE FROM activations WHERE id = ?", (op_id,))
+    con.commit()
+    con.close()
+    flash(msg, "success")
+    return redirect(url_for("subscriber_detail", subscriber_id=op["subscriber_id"]))
 
 
 @app.route("/operations/<int:op_id>", methods=["GET", "POST"])
@@ -2834,6 +2964,9 @@ def settle_operation(op_id):
         con.close()
         flash("العملية غير موجودة", "danger")
         return redirect(url_for("subscribers"))
+    if op["operation_type"] == MAINT:
+        con.close()
+        return redirect(url_for("subscriber_detail", subscriber_id=op["subscriber_id"]))
 
     if request.method == "POST":
         new_type = request.form.get("payment_type")
@@ -4122,7 +4255,7 @@ def find_activations_in_chat(con, text):
                 row.update(plan_id=p["id"], plan_name=p["name"], wholesale_price=p["wholesale_price"],
                            retail_price=p["retail_price"], plan_changed=True)
             already = con.execute("""
-                SELECT 1 FROM activations WHERE subscriber_id = ? AND substr(operation_date, 1, 10) = ?
+                SELECT 1 FROM activations WHERE subscriber_id = ? AND substr(operation_date, 1, 10) = ? AND operation_type != 'صيانة'
             """, (s["id"], day)).fetchone()
             row.update(day=day, time=tm, already=bool(already), card_type=card_type,
                        snippet=" ".join(body.split())[:140])
@@ -4212,7 +4345,7 @@ def wa_import():
                 skipped += 1
                 continue
             # نفس اليوم مسجل من قبل؟
-            if con.execute("SELECT 1 FROM activations WHERE subscriber_id = ? AND substr(operation_date, 1, 10) = ?",
+            if con.execute("SELECT 1 FROM activations WHERE subscriber_id = ? AND substr(operation_date, 1, 10) = ? AND operation_type != 'صيانة'",
                            (s["id"], r["day"])).fetchone():
                 skipped += 1
                 continue
@@ -4570,7 +4703,7 @@ def reports():
                SUM(CASE WHEN a.payment_type = 'نقد' THEN a.retail_price ELSE 0 END) AS sales,
                SUM(CASE WHEN a.payment_type = 'نقد' THEN a.profit ELSE 0 END) AS profit
         FROM activations a JOIN plans p ON p.id = a.plan_id
-        WHERE a.operation_date BETWEEN ? AND ? AND a.{MAIN_ONLY}
+        WHERE a.operation_date BETWEEN ? AND ? AND a.{MAIN_ONLY} AND a.operation_type != 'صيانة'
         GROUP BY p.id ORDER BY profit DESC
     """, (start, end_full)).fetchall()
     totals = money_totals(con, since=start, until=end_full)
