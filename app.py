@@ -584,6 +584,23 @@ def check_csrf():
             abort(400, "انتهت صلاحية الصفحة، أعد تحميلها وحاول مرة ثانية.")
 
 
+MAINT = "صيانة"
+
+
+def maintenance_fee(con):
+    """مبلغ الصيانة الي تخصمه الشركة من الرصيد (افتراضياً 5,000)."""
+    return parse_amount(get_setting(con, "maintenance_fee", "5000")) or 5000
+
+
+def record_maintenance(con, notes=""):
+    fee = maintenance_fee(con)
+    con.execute("""
+        INSERT INTO wallet_transactions (transaction_type, amount, notes, created_at)
+        VALUES ('صيانة', ?, ?, ?)
+    """, (fee, notes or "صيانة", now_str()))
+    return fee
+
+
 def warn_negative_wallet():
     """تنبيه إذا رصيد المحفظة صار بالسالب."""
     bal = wallet_balance()
@@ -598,7 +615,7 @@ def wallet_balance(con=None):
         SELECT COALESCE(SUM(
             CASE
                 WHEN transaction_type = 'شحن' THEN amount
-                WHEN transaction_type = 'خصم' THEN -amount
+                WHEN transaction_type IN ('خصم', 'صيانة') THEN -amount
                 ELSE 0
             END
         ), 0) AS balance
@@ -1806,16 +1823,17 @@ def wallet():
         kind = request.form.get("kind", "شحن")
         notes = form_text("notes")
 
-        if kind not in ("شحن", "خصم"):
+        if kind not in ("شحن", "خصم", MAINT):
             kind = "شحن"
-        if not amount or amount <= 0:
-            flash("أدخل مبلغاً صحيحاً أكبر من صفر", "danger")
-            return redirect(url_for("wallet"))
-
         con = db()
-        if kind == "خصم" and wallet_balance(con) < amount:
+        if kind == MAINT:
+            # صيانة: تنخصم بمبلغ الصيانة (من الإعدادات) إذا ما انكتب مبلغ
+            if not amount or amount <= 0:
+                amount = maintenance_fee(con)
+            notes = "صيانة" + (f" - {notes}" if notes else "")
+        if not amount or amount <= 0:
             con.close()
-            flash("الرصيد غير كافٍ لهذا الخصم", "danger")
+            flash("أدخل مبلغاً صحيحاً أكبر من صفر", "danger")
             return redirect(url_for("wallet"))
 
         before = collection_since_charge(con)[0]["collected"] if kind == "شحن" else 0
@@ -1833,14 +1851,24 @@ def wallet():
 
         if kind == "شحن":
             flash(f"تم شحن المحفظة بنجاح — وتصفّر تحصيل المبالغ (جان {money(before)} د.ع)", "success")
+        elif kind == MAINT:
+            flash(f"تم تسجيل صيانة وخصم {money(amount)} د.ع من المحفظة", "success")
         else:
             flash("تم خصم المبلغ من المحفظة", "success")
-        return redirect(url_for("wallet"))
+        warn_negative_wallet()
+        back = request.form.get("back") or ""
+        return redirect(back if back.startswith("/") and not back.startswith("//") else url_for("wallet"))
 
     con = db()
     transactions = con.execute("SELECT * FROM wallet_transactions ORDER BY id DESC LIMIT 500").fetchall()
     balance = wallet_balance(con)
     since, last_charge = collection_since_charge(con)
+    fee = maintenance_fee(con)
+    month_start = date.today().replace(day=1).strftime("%Y-%m-%d")
+    maint = con.execute("""
+        SELECT COUNT(*) AS n, COALESCE(SUM(amount), 0) AS total FROM wallet_transactions
+        WHERE transaction_type = 'صيانة' AND created_at >= ?
+    """, (month_start,)).fetchone()
     con.close()
 
     rows = ""
@@ -1848,7 +1876,7 @@ def wallet():
         charge = item["transaction_type"] == "شحن"
         rows += f"""
         <tr>
-            <td>{esc(item['transaction_type'])}</td>
+            <td>{'<span class="badge bg-warning text-dark">صيانة</span>' if item['transaction_type'] == MAINT else esc(item['transaction_type'])}</td>
             <td class="{'text-success' if charge else 'text-danger'}">{'+' if charge else '-'}{money(item['amount'])}</td>
             <td>{esc(item['notes'])}
                 {f'<a href="{url_for("charge_report", charge_id=item["id"])}" class="btn btn-sm btn-outline-primary ms-1"><i class="bi bi-receipt"></i> اليوزرات</a>' if charge else ''}</td>
@@ -1867,12 +1895,21 @@ def wallet():
             — يتصفر تلقائياً لما تشحن.
         </div>
 
+        <form method="post" class="row g-2 mt-3 p-3 rounded" style="background:var(--soft)">
+            <input type="hidden" name="kind" value="صيانة">
+            <div class="col-12 small fw-bold"><i class="bi bi-tools"></i> تسجيل صيانة — تنخصم {money(fee)} د.ع
+                <span class="text-muted fw-normal">(هذا الشهر: {maint['n']} صيانة = {money(maint['total'])} د.ع)</span></div>
+            <div class="col-8 col-md-9"><input name="notes" class="form-control" placeholder="اسم المشترك أو اليوزر (اختياري)"></div>
+            <div class="col-4 col-md-3"><button class="btn btn-warning w-100"><i class="bi bi-tools"></i> صيانة</button></div>
+        </form>
+
         <form method="post" class="row g-3 mt-2">
             <div class="col-md-2">
                 <label class="form-label">نوع الحركة</label>
                 <select name="kind" class="form-select">
                     <option value="شحن">شحن (إضافة)</option>
                     <option value="خصم">خصم يدوي</option>
+                    <option value="صيانة">صيانة</option>
                 </select>
             </div>
             <div class="col-md-3">
@@ -2413,6 +2450,12 @@ def subscriber_detail(subscriber_id):
         <h2 class="mb-0">المشترك: {esc(s['name'])}</h2>
         <div>
             <a href="{url_for('activate', subscriber_id=subscriber_id)}" class="btn btn-success">تفعيل</a>
+            <form method="post" action="{url_for('wallet')}" class="d-inline" data-confirm="تسجيل صيانة على {esc(s['username'])}؟ (تنخصم من المحفظة)">
+                <input type="hidden" name="kind" value="صيانة">
+                <input type="hidden" name="notes" value="{esc(s['name'])} ({esc(s['username'])})">
+                <input type="hidden" name="back" value="{url_for('subscriber_detail', subscriber_id=subscriber_id)}">
+                <button class="btn btn-outline-warning"><i class="bi bi-tools"></i> صيانة</button>
+            </form>
             <a href="{url_for('transfer', subscriber_id=subscriber_id)}" class="btn btn-warning">ترحيل</a>
             <a href="{url_for('subscribers')}" class="btn btn-outline-secondary">رجوع</a>
         </div>
@@ -4867,6 +4910,9 @@ def settings():
 
         elif action == "shop":
             set_setting(con, "shop_name", form_text("shop_name"))
+            fee = parse_amount(request.form.get("maintenance_fee"))
+            if fee and fee > 0:
+                set_setting(con, "maintenance_fee", str(fee))
             prices = [parse_amount(x) for x in re.split(r"[\s،,]+", form_text("quick_prices")) if x]
             set_setting(con, "quick_prices", ",".join(str(p) for p in prices if p and p > 0))
             con.commit()
@@ -4987,6 +5033,7 @@ def settings():
     users = con.execute("SELECT id, username, role FROM users ORDER BY id").fetchall()
     shop = get_setting(con, "shop_name")
     qp = get_setting(con, "quick_prices", "")
+    mfee = maintenance_fee(con)
     cur_style = get_setting(con, "ui_style", "classic")
     cur_motion = get_setting(con, "ui_motion", "flip")
     tg_token = get_setting(con, "tg_token")
@@ -5073,8 +5120,10 @@ def settings():
                     <input type="hidden" name="action" value="shop">
                     <div class="col-md-6"><label class="form-label">اسم المحل (توقيع رسائل واتساب)</label>
                         <input name="shop_name" value="{esc(shop)}" class="form-control" placeholder="مثال: مكتب الأمل للإنترنت - 0770xxxxxxx"></div>
-                    <div class="col-md-4"><label class="form-label">أسعار بيع سريعة (أزرار بالتفعيل والترحيل)</label>
+                    <div class="col-md-6"><label class="form-label">أسعار بيع سريعة (أزرار بالتفعيل والترحيل)</label>
                         <input name="quick_prices" value="{esc(qp)}" class="form-control" dir="ltr" placeholder="مثال: 42000,50000"></div>
+                    <div class="col-md-4"><label class="form-label">مبلغ الصيانة (تخصمه الشركة)</label>
+                        <input name="maintenance_fee" type="number" min="1" value="{mfee}" class="form-control"></div>
                     <div class="col-md-2 d-flex align-items-end"><button class="btn btn-primary w-100">حفظ</button></div>
                 </form>
             </div>
